@@ -20,6 +20,10 @@ type Config struct {
 	// SeedDemoUsers creates the demo users (one per role, see db.DemoUsers)
 	// on startup. Off by default: their password is public.
 	SeedDemoUsers bool
+	// TrustedProxyHops is how many proxies stand in front of the backend
+	// (TRUSTED_PROXY_HOPS, default 1: the frontend's nginx). The login log
+	// takes the client's address from that many X-Forwarded-For entries back.
+	TrustedProxyHops int
 
 	// n8n AI workflow (complaint analysis). Empty N8NWebhookURL leaves the
 	// complaint API working but marks new complaints failed until it is set.
@@ -66,6 +70,11 @@ func Load() (Config, error) {
 		return cfg, errors.New("SEED_DEMO_USERS must be true or false")
 	}
 	cfg.SeedDemoUsers = seed
+	hops, err := strconv.Atoi(getenv("TRUSTED_PROXY_HOPS", "1"))
+	if err != nil || hops < 0 || hops > 10 {
+		return cfg, errors.New("TRUSTED_PROXY_HOPS must be a number from 0 to 10")
+	}
+	cfg.TrustedProxyHops = hops
 
 	cfg.N8NWebhookURL = strings.TrimSpace(os.Getenv("N8N_WEBHOOK_URL"))
 	cfg.N8NWebhookSecret = os.Getenv("N8N_WEBHOOK_SECRET")

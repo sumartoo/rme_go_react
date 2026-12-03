@@ -31,6 +31,7 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/labmaster"
 	"github.com/example/be_jwt_golang/backend/internal/labprice"
 	"github.com/example/be_jwt_golang/backend/internal/labsubmaster"
+	"github.com/example/be_jwt_golang/backend/internal/loginlog"
 	"github.com/example/be_jwt_golang/backend/internal/mastermcu"
 	"github.com/example/be_jwt_golang/backend/internal/mcudaftar"
 	"github.com/example/be_jwt_golang/backend/internal/mcuhasil"
@@ -83,7 +84,8 @@ func main() {
 	}
 
 	tokens := auth.NewTokenManager(cfg.JWTSecret, cfg.JWTTTL)
-	handler := auth.NewHandler(user.NewPostgresRepository(pool), tokens, bcrypt.DefaultCost)
+	loginLogs := loginlog.NewPostgresRepository(pool, cfg.TrustedProxyHops)
+	handler := auth.NewHandler(user.NewPostgresRepository(pool), loginLogs, tokens, bcrypt.DefaultCost)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -96,6 +98,7 @@ func main() {
 	role.NewHandler(role.NewPostgresRepository(pool), menuRepo).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	branch.NewHandler(branch.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	staff.NewHandler(staff.NewPostgresRepository(pool), bcrypt.DefaultCost).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
+	loginlog.NewHandler(loginLogs).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	theme.NewHandler(theme.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	branchprofile.NewHandler(branchprofile.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	mux.Handle("GET /api/me/branches", tokens.Middleware(branchauth.MineHandler(func(ctx context.Context, userID string) ([]branchauth.Branch, error) {

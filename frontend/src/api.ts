@@ -1595,6 +1595,31 @@ export interface StokAdjus {
   namaCabang: string;
 }
 
+/** One successful login (Audit Trail > Riwayat Login). */
+export interface LoginLog {
+  id: number;
+  userId: string;
+  /** Empty when the account no longer exists. */
+  email: string;
+  /** YYYY-MM-DD HH:MM:SS, clinic time. */
+  loginAt: string;
+  /** Empty, like browser and userAgent, for logins recorded before these were kept. */
+  ipAddress: string;
+  /** E.g. "Chrome 142 (Windows)". */
+  browser: string;
+  userAgent: string;
+}
+
+export interface LoginLogQuery {
+  from: string;
+  to: string;
+  page: number;
+  size: number;
+  q?: string;
+  sort?: string;
+  dir?: string;
+}
+
 export interface StokAdjusQuery {
   from: string;
   to: string;
@@ -2374,6 +2399,13 @@ export const api = {
     request<StaffMember>(`/api/staff/${id}`, { method: "PUT", body, token }),
   /** Takes the member off the caller's branches; the account itself stays. */
   removeStaff: (token: string, id: string) => request<unknown>(`/api/staff/${id}`, { method: "DELETE", token }),
+
+  // Audit Trail > Riwayat Login
+  loginLogs: (token: string, params: LoginLogQuery) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+    return request<{ rows: LoginLog[]; total: number; unfilteredTotal: number }>(`/api/audit-trail/riwayat-login?${qs}`, { token });
+  },
 
   // Management > User
   users: (token: string) =>

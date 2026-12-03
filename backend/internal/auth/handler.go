@@ -13,8 +13,15 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/user"
 )
 
+// LoginRecorder keeps the log of successful logins (Audit Trail > Riwayat Login),
+// including the address and browser of the login request.
+type LoginRecorder interface {
+	RecordLogin(r *http.Request, userID string) error
+}
+
 type Handler struct {
 	users      user.Repository
+	logins     LoginRecorder
 	tokens     *TokenManager
 	bcryptCost int
 	// dummyHash is compared against when the user does not exist, so login
@@ -22,9 +29,9 @@ type Handler struct {
 	dummyHash []byte
 }
 
-func NewHandler(users user.Repository, tokens *TokenManager, bcryptCost int) *Handler {
+func NewHandler(users user.Repository, logins LoginRecorder, tokens *TokenManager, bcryptCost int) *Handler {
 	dummy, _ := bcrypt.GenerateFromPassword([]byte("dummy-password-for-timing"), bcryptCost)
-	return &Handler{users: users, tokens: tokens, bcryptCost: bcryptCost, dummyHash: dummy}
+	return &Handler{users: users, logins: logins, tokens: tokens, bcryptCost: bcryptCost, dummyHash: dummy}
 }
 
 // Routes registers all auth endpoints on mux.
@@ -108,6 +115,10 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || !found {
 		writeError(w, http.StatusUnauthorized, "invalid email or password")
 		return
+	}
+	// A failing log must not keep the clinic from logging in; it is reported instead.
+	if err := h.logins.RecordLogin(r, u.ID); err != nil {
+		log.Printf("login of user %s not recorded: %v", u.ID, err)
 	}
 	h.issueToken(w, u.ID, u.Email)
 }

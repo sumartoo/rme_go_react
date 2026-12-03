@@ -13,6 +13,7 @@ import {
   DollarSign,
   FileText,
   HeartPulse,
+  History,
   House,
   type LucideIcon,
   Monitor,
@@ -46,6 +47,7 @@ const ICONS: Record<string, LucideIcon> = {
   copy: Copy,
   building: Building2,
   palette: Palette,
+  history: History,
 };
 
 export function iconFor(name: string): LucideIcon {

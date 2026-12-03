@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -48,9 +49,27 @@ func (f *fakeRepo) GetByEmail(_ context.Context, email string) (user.User, error
 	return u, nil
 }
 
+// fakeLogins records the user ids that logged in; err makes recording fail.
+type fakeLogins struct {
+	ids []string
+	err error
+}
+
+func (f *fakeLogins) RecordLogin(_ *http.Request, userID string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.ids = append(f.ids, userID)
+	return nil
+}
+
 func newTestServer() (http.Handler, *TokenManager) {
+	return newTestServerWithLogins(&fakeLogins{})
+}
+
+func newTestServerWithLogins(logins LoginRecorder) (http.Handler, *TokenManager) {
 	tokens := NewTokenManager(testSecret, 15*time.Minute)
-	h := NewHandler(&fakeRepo{users: map[string]user.User{}, branches: map[string]string{}}, tokens, bcrypt.MinCost)
+	h := NewHandler(&fakeRepo{users: map[string]user.User{}, branches: map[string]string{}}, logins, tokens, bcrypt.MinCost)
 	mux := http.NewServeMux()
 	h.Routes(mux)
 	return mux, tokens
@@ -178,4 +197,37 @@ func decode(rec *httptest.ResponseRecorder) map[string]any {
 	out := map[string]any{}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return out
+}
+
+func TestLoginIsRecorded(t *testing.T) {
+	reg := map[string]string{
+		"email": "log@example.com", "password": "password123", "confirmPassword": "password123",
+		"branchCode": "LOG", "branchName": "Klinik Log", "jenisKlinik": "Klinik Utama",
+	}
+	logins := &fakeLogins{}
+	srv, _ := newTestServerWithLogins(logins)
+	rec, created := do(t, srv, http.MethodPost, "/api/auth/register", "", reg)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register: %d %s", rec.Code, rec.Body)
+	}
+	login := func(srv http.Handler, password string) (int, map[string]any) {
+		rec, out := do(t, srv, http.MethodPost, "/api/auth/login", "", map[string]string{"email": "log@example.com", "password": password})
+		return rec.Code, out
+	}
+	if code, _ := login(srv, "wrong-password"); code != http.StatusUnauthorized || len(logins.ids) != 0 {
+		t.Fatalf("failed login: %d, recorded %v", code, logins.ids)
+	}
+	code, out := login(srv, "password123")
+	if code != http.StatusOK || len(logins.ids) != 1 || logins.ids[0] != created["id"] {
+		t.Fatalf("login: %d, recorded %v, want [%v]", code, logins.ids, created["id"])
+	}
+	// A refresh is not a login.
+	if rec, _ := do(t, srv, http.MethodPost, "/api/auth/refresh", out["token"].(string), nil); rec.Code != http.StatusOK || len(logins.ids) != 1 {
+		t.Fatalf("refresh: %d, recorded %v", rec.Code, logins.ids)
+	}
+	// Recording fails: the user still gets in.
+	logins.err = errors.New("db down")
+	if code, _ := login(srv, "password123"); code != http.StatusOK {
+		t.Fatalf("login while the log fails: %d", code)
+	}
 }

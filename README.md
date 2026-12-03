@@ -30,6 +30,7 @@ On startup the backend applies the SQL files in `backend/internal/db/migrations`
 |---------------------|----------|-----------|-----------------------------------------------------------------|
 | `JWT_SECRET`        | yes      | none      | HS256 signing secret, at least 32 characters (`openssl rand -hex 32`) |
 | `JWT_TTL`           | no       | `15m`     | Token lifetime and inactivity timeout (Go duration: `15m`, `1m`) |
+| `TRUSTED_PROXY_HOPS` | no    | `1`       | Proxies in front of the backend; decides which `X-Forwarded-For` entry is logged as the client's IP (see Audit Trail) |
 | `POSTGRES_USER`     | no       | `app`     | Database user                                                    |
 | `POSTGRES_PASSWORD` | no       | `app`     | Database password                                                |
 | `POSTGRES_DB`       | no       | `authdb`  | Database name                                                    |
@@ -162,6 +163,17 @@ Migration `064_demo_user_per_role.sql` creates one user per role, mapped to bran
 | `marketing@medika.com` | `Medika123` | `Marketing` |
 
 The password is public, so keep `SEED_DEMO_USERS=false` in production. Migration 064 creates them on every database, so delete them or change their passwords on a production server.
+
+## Audit Trail › Riwayat Login
+
+`/audit-trail/riwayat-login` lists every successful login: ID, time (Asia/Jakarta), user ID, email, IP address, browser and user agent, newest first, with a date range (default the last 30 days), search and exports. It is read-only.
+
+- `POST /api/auth/login` writes one row to `user_login_logs` (`user_id`, `login_at`, `ip_address`, `browser`, `user_agent`; migrations `067_user_login_logs.sql` and `068_login_log_client.sql`). Failed logins and token refreshes are not logged. If writing the row fails, the login still succeeds and the server log says so.
+- `browser` is a summary of the `User-Agent` header, e.g. `Chrome 142 (Windows)`; the User Agent column has the full header (hover to read all of it). Browsers that identify themselves as Chrome (Brave, for example) are listed as Chrome, and Windows 11 cannot be told from Windows 10.
+- The IP address comes from `X-Forwarded-For`, counting back `TRUSTED_PROXY_HOPS` entries (default `1`, the frontend's nginx), so a client cannot fake it through the frontend. A caller that reaches the backend port directly can, so do not expose `BACKEND_PORT` in production.
+- **Docker Desktop (Windows/Mac) hides the client address**: nginx sees every visitor as the Docker gateway, e.g. `172.23.0.1`. To log real addresses, run on a Linux server, or put a reverse proxy that sets `X-Forwarded-For` on the host itself in front of `FRONTEND_PORT` and set `TRUSTED_PROXY_HOPS=2`.
+- `user_id` has no foreign key, so the log outlives the account.
+- Only `Superadmin` has the menu at first; grant it to other roles in Management › Role. They see their own logins and those of users who share one of their branches.
 
 ## Management › Cabang (branches)
 
@@ -1098,6 +1110,7 @@ backend/
   internal/perujukotc         OTC referrers, "Penjual OTC" (/api/perujuk-otc)
   internal/pendaftaran        patient registrations, queue numbers, cancel (/api/pendaftaran)
   internal/pengobatan         treatment sales list and the form's lookups (registration, doctor, drug, procedure, examination, ICD-X) and the examination save (/api/pengobatan)
+  internal/loginlog           login log (user_login_logs), Audit Trail > Riwayat Login
   internal/branchauth         which branches a user is mapped to (refbranchauth), GET /api/me/branches
   internal/httpx              shared JSON response helpers
   internal/docs               OpenAPI spec and Swagger UI (SWAGGER_ENABLED)

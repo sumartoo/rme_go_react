@@ -28,6 +28,8 @@ tags:
       roles ranked below their own (`roles.level`), changes only staff ranked
       below them, and changes only their own branches of a member. A caller
       whose role has no level gets 403.
+  - name: audit-trail
+    description: Audit Trail pages (read-only). Access follows the page's menu item.
   - name: theme
     description: |
       Each branch can have its own look (Setting > Tampilan, `/setting/tampilan`):
@@ -4294,6 +4296,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /api/audit-trail/riwayat-login:
+    get:
+      tags: [audit-trail]
+      summary: Riwayat Login, the successful logins
+      description: >-
+        One row per successful login (user_login_logs), newest first. Roles with all menus see
+        every login; others see their own and those of users who share one of their branches.
+      operationId: riwayatLoginList
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: from, in: query, description: Default 29 days before to, schema: { type: string, format: date } }
+        - { name: to, in: query, description: Default today (clinic date), schema: { type: string, format: date } }
+        - { name: q, in: query, description: "Part of the email, user id, IP address or browser", schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [loginAt, email, ipAddress, browser], default: loginAt } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 5000, default: 20 } }
+      responses:
+        '200':
+          description: One page of logins
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        userId: { type: string, format: uuid }
+                        email: { type: string, description: Empty when the account no longer exists }
+                        loginAt: { type: string, description: Clinic time (Asia/Jakarta), example: '2026-12-03 08:15:30' }
+                        ipAddress: { type: string, description: Empty when not recorded, example: 192.168.0.7 }
+                        browser: { type: string, description: Empty when not recorded, example: Chrome 142 (Windows) }
+                        userAgent: { type: string, description: The User-Agent header browser was read from }
+                  total: { type: integer }
+                  unfilteredTotal: { type: integer }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /healthz:
     get:
