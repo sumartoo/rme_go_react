@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Pencil, Plus, X } from "lucide-react";
-import { api, ApiError, Branch, BranchInput, FieldErrors } from "../api";
+import { api, ApiError, Branch, BranchInput, FieldErrors, JENIS_KLINIK, JenisKlinik } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import DataTable, { Column } from "../components/DataTable";
 
@@ -9,6 +9,10 @@ const EMPTY: BranchInput = {
   nama: "",
   alamat: "",
   telp: "",
+  noWa: "",
+  contactPerson: "",
+  email: "",
+  website: "",
   kodeKwt: "",
   npwp: "",
   namaNpwp: "",
@@ -20,6 +24,7 @@ const EMPTY: BranchInput = {
   organizationId: "",
   isActive: true,
   isInternal: true,
+  jenisKlinik: "Klinik Utama",
 };
 
 function toInput(b: Branch): BranchInput {
@@ -59,9 +64,14 @@ export default function BranchPage() {
   const columns: Column<Branch>[] = [
     { key: "kode", header: "Kode Cabang", value: (b) => b.kode },
     { key: "nama", header: "Nama Cabang", value: (b) => b.nama },
+    { key: "jenisKlinik", header: "Jenis Klinik", value: (b) => b.jenisKlinik },
     { key: "kodeKwt", header: "Kode KWT", value: (b) => b.kodeKwt, hidden: true },
     { key: "alamat", header: "Alamat", value: (b) => b.alamat, hidden: true },
-    { key: "telp", header: "Telp", value: (b) => b.telp, hidden: true },
+    { key: "telp", header: "No HP", value: (b) => b.telp, hidden: true },
+    { key: "noWa", header: "No WA", value: (b) => b.noWa, hidden: true },
+    { key: "contactPerson", header: "Contact Person", value: (b) => b.contactPerson, hidden: true },
+    { key: "email", header: "Email", value: (b) => b.email, hidden: true },
+    { key: "website", header: "Website", value: (b) => b.website, hidden: true },
     { key: "npwp", header: "NPWP", value: (b) => b.npwp, hidden: true },
     { key: "namaNpwp", header: "Nama NPWP", value: (b) => b.namaNpwp, hidden: true },
     { key: "kodeFasyankes", header: "Kode Fasyankes", value: (b) => b.kodeFasyankes },
@@ -131,7 +141,7 @@ export default function BranchPage() {
   );
 }
 
-type TextKey = Exclude<keyof BranchInput, "isActive" | "isInternal" | "secretKey">;
+type TextKey = Exclude<keyof BranchInput, "isActive" | "isInternal" | "secretKey" | "jenisKlinik">;
 
 function BranchForm({
   branch,
@@ -264,8 +274,29 @@ function BranchForm({
                 hint: branch ? "Kode cannot be changed." : undefined,
               })}
               {field("nama", "Nama Cabang", { max: 50, required: true })}
+              <div className="field">
+                <label htmlFor="branch-jenisKlinik">Jenis Klinik</label>
+                <select
+                  id="branch-jenisKlinik"
+                  className="select"
+                  value={form.jenisKlinik}
+                  aria-invalid={!!errors.jenisKlinik}
+                  onChange={(e) => setForm((f) => ({ ...f, jenisKlinik: e.target.value as JenisKlinik }))}
+                >
+                  {JENIS_KLINIK.map((j) => (
+                    <option key={j} value={j}>
+                      {j}
+                    </option>
+                  ))}
+                </select>
+                {errors.jenisKlinik && <span className="field-error">{errors.jenisKlinik}</span>}
+              </div>
               {field("kodeKwt", "Kode KWT", { max: 10 })}
-              {field("telp", "Telp", { max: 200 })}
+              {field("telp", "No HP", { max: 200 })}
+              {field("noWa", "No WA", { max: 20, hint: "Contoh: 081234567890" })}
+              {field("contactPerson", "Contact Person", { max: 100 })}
+              {field("email", "Email", { max: 254 })}
+              {field("website", "Website", { max: 200, hint: "Contoh: www.klinik.com" })}
               {field("alamat", "Alamat", { max: 200, wide: true, multiline: true })}
               {field("npwp", "NPWP", { max: 50 })}
               {field("namaNpwp", "Nama NPWP", { max: 100 })}

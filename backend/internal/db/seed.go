@@ -15,9 +15,13 @@ const DemoPassword = "Medika123"
 
 // DemoUsers maps each demo email to the role it gets.
 var DemoUsers = []struct{ Email, Role string }{
+	{"owner@medika.com", "Owner"},
 	{"admin@medika.com", "Admin"},
-	{"cs@medika.com", "Pendaftaran"},
+	{"cs@medika.com", "CS"},
 	{"perawat@medika.com", "Perawat"},
+	{"dokter@medika.com", "Dokter"},
+	{"kasir@medika.com", "Kasir"},
+	{"marketing@medika.com", "Marketing"},
 }
 
 // SeedDemoUsers creates the demo users that do not exist yet. Existing users

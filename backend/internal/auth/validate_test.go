@@ -1,6 +1,9 @@
 package auth
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRegisterValidate(t *testing.T) {
 	tests := []struct {
@@ -8,14 +11,19 @@ func TestRegisterValidate(t *testing.T) {
 		req       RegisterRequest
 		wantField []string
 	}{
-		{"valid", RegisterRequest{"a@b.com", "password1", "password1"}, nil},
-		{"valid with spaces and caps", RegisterRequest{"  A@B.com ", "password1", "password1"}, nil},
-		{"all empty", RegisterRequest{}, []string{"email", "password", "confirmPassword"}},
-		{"bad email", RegisterRequest{"not-an-email", "password1", "password1"}, []string{"email"}},
-		{"email without tld", RegisterRequest{"a@b", "password1", "password1"}, []string{"email"}},
-		{"display name email", RegisterRequest{"Bob <a@b.com>", "password1", "password1"}, []string{"email"}},
-		{"short password", RegisterRequest{"a@b.com", "short", "short"}, []string{"password"}},
-		{"mismatch", RegisterRequest{"a@b.com", "password1", "password2"}, []string{"confirmPassword"}},
+		{"valid", RegisterRequest{"a@b.com", "password1", "password1", "KMX", "Klinik X", "Klinik Utama"}, nil},
+		{"valid with spaces and caps", RegisterRequest{"  A@B.com ", "password1", "password1", "KMX", "Klinik X", "Klinik Utama"}, nil},
+		{"all empty", RegisterRequest{}, []string{"email", "password", "confirmPassword", "branchCode", "branchName", "jenisKlinik"}},
+		{"bad jenis", RegisterRequest{"a@b.com", "password1", "password1", "KMX", "Klinik X", "Klinik Besar"}, []string{"jenisKlinik"}},
+		{"lowercase code is ok", RegisterRequest{"a@b.com", "password1", "password1", " kmx ", "Klinik X", "Klinik Pratama"}, nil},
+		{"bad branch code", RegisterRequest{"a@b.com", "password1", "password1", "K M", "Klinik X", "Klinik Utama"}, []string{"branchCode"}},
+		{"long branch code", RegisterRequest{"a@b.com", "password1", "password1", "ABCD", "Klinik X", "Klinik Utama"}, []string{"branchCode"}},
+		{"long branch name", RegisterRequest{"a@b.com", "password1", "password1", "KMX", strings.Repeat("x", 51), "Klinik Utama"}, []string{"branchName"}},
+		{"bad email", RegisterRequest{"not-an-email", "password1", "password1", "KMX", "Klinik X", "Klinik Utama"}, []string{"email"}},
+		{"email without tld", RegisterRequest{"a@b", "password1", "password1", "KMX", "Klinik X", "Klinik Utama"}, []string{"email"}},
+		{"display name email", RegisterRequest{"Bob <a@b.com>", "password1", "password1", "KMX", "Klinik X", "Klinik Utama"}, []string{"email"}},
+		{"short password", RegisterRequest{"a@b.com", "short", "short", "KMX", "Klinik X", "Klinik Utama"}, []string{"password"}},
+		{"mismatch", RegisterRequest{"a@b.com", "password1", "password2", "KMX", "Klinik X", "Klinik Utama"}, []string{"confirmPassword"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -7,9 +7,11 @@ interface FieldProps {
   onChange: (value: string) => void;
   error?: string;
   autoComplete?: string;
+  hint?: string;
+  maxLength?: number;
 }
 
-export function Field({ label, type, value, onChange, error, autoComplete }: FieldProps) {
+export function Field({ label, type, value, onChange, error, autoComplete, hint, maxLength }: FieldProps) {
   const id = useId();
   return (
     <div className="field">
@@ -19,14 +21,21 @@ export function Field({ label, type, value, onChange, error, autoComplete }: Fie
         type={type}
         value={value}
         autoComplete={autoComplete}
+        maxLength={maxLength}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
-      {error && (
+      {error ? (
         <span id={`${id}-error`} className="field-error">
           {error}
         </span>
+      ) : (
+        hint && (
+          <span id={`${id}-hint`} className="field-hint">
+            {hint}
+          </span>
+        )
       )}
     </div>
   );

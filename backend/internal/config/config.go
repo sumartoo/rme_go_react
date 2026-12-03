@@ -17,8 +17,8 @@ type Config struct {
 	// SwaggerEnabled mounts the API docs at /swagger/. Off by default so
 	// production stays hidden unless explicitly turned on.
 	SwaggerEnabled bool
-	// SeedDemoUsers creates admin@medika.com, cs@medika.com and
-	// perawat@medika.com on startup. Off by default: their password is public.
+	// SeedDemoUsers creates the demo users (one per role, see db.DemoUsers)
+	// on startup. Off by default: their password is public.
 	SeedDemoUsers bool
 
 	// n8n AI workflow (complaint analysis). Empty N8NWebhookURL leaves the

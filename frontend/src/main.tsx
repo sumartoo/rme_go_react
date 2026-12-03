@@ -58,6 +58,8 @@ import DokterMcuPage from "./pages/DokterMcuPage";
 import LabPricePage from "./pages/LabPricePage";
 import PaketPricePage from "./pages/PaketPricePage";
 import SettingBarcodePage from "./pages/SettingBarcodePage";
+import TampilanPage from "./pages/TampilanPage";
+import ProfilKlinikPage from "./pages/ProfilKlinikPage";
 import PrincipalPage from "./pages/PrincipalPage";
 import PenunjangPage from "./pages/PenunjangPage";
 import MenuPage from "./pages/MenuPage";
@@ -65,6 +67,7 @@ import Register from "./pages/Register";
 import RolePage from "./pages/RolePage";
 import TindakanPage from "./pages/TindakanPage";
 import UserPage from "./pages/UserPage";
+import StaffPage from "./pages/StaffPage";
 import "./styles.css";
 
 // After a deploy, a tab still running the previous build asks for chunk files
@@ -121,6 +124,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/management/role" element={<MenuGuard><RolePage /></MenuGuard>} />
             <Route path="/management/user" element={<MenuGuard><UserPage /></MenuGuard>} />
             <Route path="/management/cabang" element={<MenuGuard><BranchPage /></MenuGuard>} />
+            <Route path="/staf" element={<MenuGuard><StaffPage /></MenuGuard>} />
             <Route path="/master-data-klinik/obat" element={<MenuGuard><ObatPage /></MenuGuard>} />
             <Route path="/master-data-klinik/tindakan" element={<MenuGuard><TindakanPage /></MenuGuard>} />
             <Route path="/master-data-klinik/penunjang" element={<MenuGuard><PenunjangPage /></MenuGuard>} />
@@ -145,6 +149,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/setting/price" element={<MenuGuard><LabPricePage /></MenuGuard>} />
             <Route path="/setting/paket-price" element={<MenuGuard><PaketPricePage /></MenuGuard>} />
             <Route path="/setting/barcode" element={<MenuGuard><SettingBarcodePage /></MenuGuard>} />
+            <Route path="/setting/tampilan" element={<MenuGuard><TampilanPage /></MenuGuard>} />
+            <Route path="/setting/profil-klinik" element={<MenuGuard><ProfilKlinikPage /></MenuGuard>} />
             <Route path="/master-data-klinik/penjual-otc" element={<MenuGuard><PerujukOtcPage /></MenuGuard>} />
             <Route path="/front-office-klinik/pendaftaran-pasien" element={<MenuGuard><PendaftaranPage /></MenuGuard>} />
             <Route path="/front-office-klinik/riwayat-pasien" element={<MenuGuard><RiwayatPasienPage /></MenuGuard>} />

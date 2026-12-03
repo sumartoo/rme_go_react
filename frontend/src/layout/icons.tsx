@@ -16,6 +16,7 @@ import {
   House,
   type LucideIcon,
   Monitor,
+  Palette,
   Settings,
   User,
   Users,
@@ -44,6 +45,7 @@ const ICONS: Record<string, LucideIcon> = {
   "user-circle": CircleUser,
   copy: Copy,
   building: Building2,
+  palette: Palette,
 };
 
 export function iconFor(name: string): LucideIcon {

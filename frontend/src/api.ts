@@ -39,6 +39,8 @@ export interface Role {
   /** Granted menus. A group id grants everything under it. */
   menuIds: number[];
   userCount: number;
+  /** Rank in the hierarchy (1 = Superadmin); null for roles made in the app. */
+  level: number | null;
 }
 
 export type RoleInput = Pick<Role, "name" | "allAccess" | "menuIds">;
@@ -64,7 +66,14 @@ export interface Branch {
   kode: string;
   nama: string;
   alamat: string;
+  /** The clinic's phone ("No HP"); printed on the nota with alamat. */
   telp: string;
+  /** WhatsApp number, digits with an optional leading "+". */
+  noWa: string;
+  contactPerson: string;
+  email: string;
+  /** http(s) address. */
+  website: string;
   /** kode_kwt; may differ from kode (e.g. MED uses BTA). */
   kodeKwt: string;
   npwp: string;
@@ -81,7 +90,12 @@ export interface Branch {
   isActive: boolean;
   /** Own clinic (true) or partner (false). */
   isInternal: boolean;
+  jenisKlinik: JenisKlinik;
 }
+
+/** Setting > Profil Klinik: the contact of one of the caller's branches. */
+export type BranchContact = Pick<Branch, "alamat" | "telp" | "noWa" | "contactPerson" | "email" | "website">;
+export type BranchProfile = BranchContact & Pick<Branch, "kode" | "nama" | "jenisKlinik">;
 
 export type BranchInput = Omit<Branch, "id" | "secretKeySet" | "secretKeyHint"> & {
   /** On update, "" keeps the stored key. */
@@ -2253,17 +2267,95 @@ async function request<T>(path: string, options: { method?: string; body?: unkno
   return data as T;
 }
 
+/** Staf: a staff member as the signed-in Owner/Admin sees them. */
+export interface StaffMember {
+  id: string;
+  email: string;
+  roleId: number | null;
+  roleName: string | null;
+  /** The member's branches among the caller's branches. */
+  branches: string[];
+  /** Ranked below the caller (or without a role) and not the caller. */
+  editable: boolean;
+  /** The member's default clinic, when it is one of the caller's branches. */
+  defaultBranch: string | null;
+}
+
+export interface StaffRoleOption {
+  id: number;
+  name: string;
+  level: number;
+}
+
+export interface StaffInput {
+  email?: string;
+  /** Required on create; on update "" keeps the current password. */
+  password: string;
+  roleId: number;
+  branches: string[];
+  /** One of branches; "" = first branch on create, keep on update. */
+  defaultBranch: string;
+}
+
+/** The look of a branch (Setting > Tampilan). Colors are "#rrggbb". */
+export interface ThemeInput {
+  /** Shown under "RME" in the sidebar; "" = the branch name. */
+  displayName: string;
+  primaryColor: string;
+  accentColor: string;
+  sidebarBg: string;
+  sidebarText: string;
+  /** data:image/png|jpeg|webp;base64,... or "" for none. */
+  logo: string;
+}
+
+export interface BranchTheme extends ThemeInput {
+  updatedAt: string;
+  updatedBy: string;
+}
+
+/** The signed-in user's branches, default clinic and its look (null = default look). */
+export interface MyTheme {
+  branches: MyBranch[];
+  defaultBranch: string | null;
+  theme: BranchTheme | null;
+}
+
+export type JenisKlinik = "Klinik Utama" | "Klinik Pratama";
+export const JENIS_KLINIK: JenisKlinik[] = ["Klinik Utama", "Klinik Pratama"];
+
 export const api = {
-  register: (email: string, password: string, confirmPassword: string) =>
-    request<{ id: string; email: string }>("/api/auth/register", {
-      method: "POST",
-      body: { email, password, confirmPassword },
-    }),
+  /** Signs up a new client: creates their clinic (a new branch), the user with role
+   *  "Owner", and maps the user to that branch only. */
+  register: (body: {
+    email: string;
+    password: string;
+    confirmPassword: string;
+    branchCode: string;
+    branchName: string;
+    jenisKlinik: JenisKlinik | "";
+  }) =>
+    request<{ id: string; email: string; role: string; branchCode: string; jenisKlinik: JenisKlinik }>(
+      "/api/auth/register",
+      { method: "POST", body },
+    ),
   login: (email: string, password: string) =>
     request<TokenResponse>("/api/auth/login", { method: "POST", body: { email, password } }),
   refresh: (token: string) => request<TokenResponse>("/api/auth/refresh", { method: "POST", token }),
   me: (token: string) => request<MeResponse>("/api/me", { token }),
   myBranches: (token: string) => request<{ branches: MyBranch[] }>("/api/me/branches", { token }),
+  myTheme: (token: string) => request<MyTheme>("/api/me/theme", { token }),
+  branchProfiles: (token: string) => request<{ branches: BranchProfile[] }>("/api/branch-profiles", { token }),
+  saveBranchProfile: (token: string, kode: string, body: BranchContact) =>
+    request<BranchProfile>(`/api/branch-profiles/${encodeURIComponent(kode)}`, { method: "PUT", body, token }),
+  setDefaultBranch: (token: string, branch: string) =>
+    request<MyTheme>("/api/me/default-branch", { method: "PUT", body: { branch }, token }),
+  branchThemes: (token: string) =>
+    request<{ branches: { kode: string; nama: string; theme: BranchTheme | null }[] }>("/api/branch-themes", { token }),
+  saveBranchTheme: (token: string, kode: string, body: ThemeInput) =>
+    request<BranchTheme>(`/api/branch-themes/${encodeURIComponent(kode)}`, { method: "PUT", body, token }),
+  resetBranchTheme: (token: string, kode: string) =>
+    request<unknown>(`/api/branch-themes/${encodeURIComponent(kode)}`, { method: "DELETE", token }),
   /** Menus the caller's role can open, and the role's name. */
   menus: (token: string) => request<{ menus: MenuItem[]; role: string | null }>("/api/menus", { token }),
 
@@ -2273,6 +2365,15 @@ export const api = {
   updateRole: (token: string, id: number, input: RoleInput) =>
     request<Role>(`/api/roles/${id}`, { method: "PUT", body: input, token }),
   deleteRole: (token: string, id: number) => request<unknown>(`/api/roles/${id}`, { method: "DELETE", token }),
+  staff: (token: string) =>
+    request<{ staff: StaffMember[]; roles: StaffRoleOption[]; branches: { kode: string; nama: string }[] }>("/api/staff", {
+      token,
+    }),
+  createStaff: (token: string, body: StaffInput) => request<StaffMember>("/api/staff", { method: "POST", body, token }),
+  updateStaff: (token: string, id: string, body: StaffInput) =>
+    request<StaffMember>(`/api/staff/${id}`, { method: "PUT", body, token }),
+  /** Takes the member off the caller's branches; the account itself stays. */
+  removeStaff: (token: string, id: string) => request<unknown>(`/api/staff/${id}`, { method: "DELETE", token }),
 
   // Management > User
   users: (token: string) =>

@@ -54,7 +54,14 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, err)
 		return
 	}
-	u, err := h.users.Create(r.Context(), NormalizeEmail(req.Email), string(hash))
+	req.NormalizeBranch()
+	u, err := h.users.CreateClient(r.Context(), user.NewClient{
+		Email:        NormalizeEmail(req.Email),
+		PasswordHash: string(hash),
+		BranchCode:   req.BranchCode,
+		BranchName:   req.BranchName,
+		JenisKlinik:  req.JenisKlinik,
+	})
 	if errors.Is(err, user.ErrEmailTaken) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":  "email already registered",
@@ -62,11 +69,21 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if errors.Is(err, user.ErrBranchTaken) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":  "branch code already used",
+			"errors": FieldErrors{"branchCode": "Kode Klinik is already used"},
+		})
+		return
+	}
 	if err != nil {
 		h.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"id": u.ID, "email": u.Email})
+	writeJSON(w, http.StatusCreated, map[string]string{
+		"id": u.ID, "email": u.Email, "role": user.ClientRole, "branchCode": req.BranchCode,
+		"jenisKlinik": req.JenisKlinik,
+	})
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {

@@ -26,6 +26,8 @@ type Role struct {
 	AllAccess bool   `json:"allAccess"`
 	MenuIDs   []int  `json:"menuIds"`
 	UserCount int    `json:"userCount"`
+	// Level is the rank in the hierarchy (1 = Superadmin); nil for roles made in the app.
+	Level *int `json:"level"`
 }
 
 // Input is the editable part of a role.
@@ -73,7 +75,8 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 const selectRoles = `
 SELECT r.id, r.name, r.all_access,
        COALESCE((SELECT array_agg(menu_id ORDER BY menu_id) FROM role_menus WHERE role_id = r.id), '{}'),
-       (SELECT count(*) FROM users WHERE role_id = r.id)
+       (SELECT count(*) FROM users WHERE role_id = r.id),
+       r.level
 FROM roles r`
 
 func scanRoles(rows pgx.Rows) ([]Role, error) {
@@ -84,7 +87,7 @@ func scanRoles(rows pgx.Rows) ([]Role, error) {
 			r   Role
 			ids []int32
 		)
-		if err := rows.Scan(&r.ID, &r.Name, &r.AllAccess, &ids, &r.UserCount); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.AllAccess, &ids, &r.UserCount, &r.Level); err != nil {
 			return nil, err
 		}
 		r.MenuIDs = make([]int, len(ids))
@@ -97,7 +100,7 @@ func scanRoles(rows pgx.Rows) ([]Role, error) {
 }
 
 func (p *PostgresRepository) List(ctx context.Context) ([]Role, error) {
-	rows, err := p.pool.Query(ctx, selectRoles+` ORDER BY r.id`)
+	rows, err := p.pool.Query(ctx, selectRoles+` ORDER BY r.level NULLS LAST, r.id`)
 	if err != nil {
 		return nil, err
 	}

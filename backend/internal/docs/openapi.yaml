@@ -21,6 +21,20 @@ tags:
       Role management. Access follows the menu: a caller whose role can open
       Management > Role (`/management/role`) can use the role endpoints, and
       Management > User (`/management/user`) the user endpoints. Others get 403.
+  - name: staff
+    description: |
+      Staf (`/staf`): Owners and Admins manage the staff of their own branches.
+      The caller sees only users mapped to one of their branches, gives only
+      roles ranked below their own (`roles.level`), changes only staff ranked
+      below them, and changes only their own branches of a member. A caller
+      whose role has no level gets 403.
+  - name: theme
+    description: |
+      Each branch can have its own look (Setting > Tampilan, `/setting/tampilan`):
+      colors, a display name and a logo, never free CSS. Each user has a default
+      clinic (`users.default_branch`) whose look the app uses; when it is unset
+      or no longer one of their branches, their first branch by code is used.
+      Owners also set their clinics' contact in Setting > Profil Klinik.
   - name: master-data
     description: |
       Master data pages. Access follows the page's menu item; stock and prices
@@ -46,10 +60,16 @@ paths:
   /api/auth/register:
     post:
       tags: [auth]
-      summary: Register a new user
+      summary: Register a new client
       description: |
+        Signs up a new client together with their clinic. In one transaction it
+        creates the clinic as a new branch (`refbranch`, `isinternal` 0), the
+        user with role `Owner` (every menu except Management), and maps
+        the user to that branch only (`refbranchauth`).
+
         The email is trimmed and stored lowercase. The password must be 8–72
-        characters and `confirmPassword` must match it.
+        characters and `confirmPassword` must match it. `branchCode` is trimmed
+        and uppercased.
       operationId: register
       requestBody:
         required: true
@@ -67,15 +87,22 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
-          description: Email is already registered
+          description: Email is already registered, or the clinic code is already used
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationError'
-              example:
-                error: email already registered
-                errors:
-                  email: Email is already registered
+              examples:
+                email:
+                  value:
+                    error: email already registered
+                    errors:
+                      email: Email is already registered
+                branchCode:
+                  value:
+                    error: branch code already used
+                    errors:
+                      branchCode: Kode Klinik is already used
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -500,6 +527,328 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/staff:
+    get:
+      tags: [staff]
+      summary: List the caller's staff
+      description: Users mapped to the caller's branches, plus the roles and branches the caller can give.
+      operationId: listStaff
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Staff, assignable roles and the caller's branches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaffMember'
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string, example: Perawat }
+                        level: { type: integer, example: 5 }
+                  branches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kode: { type: string, example: KMX }
+                        nama: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [staff]
+      summary: Add a staff member
+      description: Creates a new account. An email that is already registered is refused (409).
+      operationId: createStaff
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Email is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+
+  /api/staff/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [staff]
+      summary: Change a staff member
+      description: |
+        Sets the role and the member's branches among the caller's branches
+        (other branches are kept). A non-empty `password` resets it.
+      operationId: updateStaff
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [staff]
+      summary: Remove a staff member from the caller's branches
+      description: The account stays, with any branches outside the caller's.
+      operationId: removeStaff
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/me/theme:
+    get:
+      tags: [theme]
+      summary: The caller's branches, default clinic and its look
+      operationId: myTheme
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTheme'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/me/default-branch:
+    put:
+      tags: [theme]
+      summary: Change the caller's default clinic
+      operationId: setDefaultBranch
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch]
+              properties:
+                branch: { type: string, example: KMX, description: One of the caller's branches }
+      responses:
+        '200':
+          description: The caller's theme after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTheme'
+        '400':
+          description: Not one of the caller's branches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/branch-themes:
+    get:
+      tags: [theme]
+      summary: The looks of the caller's branches
+      description: Needs the Setting > Tampilan menu.
+      operationId: listBranchThemes
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The caller's branches; theme null = default look
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kode: { type: string, example: KMX }
+                        nama: { type: string }
+                        theme:
+                          allOf:
+                            - $ref: '#/components/schemas/Theme'
+                          nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/branch-themes/{kode}:
+    parameters:
+      - name: kode
+        in: path
+        required: true
+        schema: { type: string }
+        description: One of the caller's branches (others get 404)
+    put:
+      tags: [theme]
+      summary: Set the look of one of the caller's branches
+      description: |
+        White text must stay readable on the primary color (contrast 4.5) and the
+        accent (4); the sidebar text on the sidebar (4.5); the accent on the
+        sidebar (3). The logo is a PNG, JPG or WebP data URL of at most 200 KB.
+      operationId: saveBranchTheme
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThemeInput'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Theme'
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [theme]
+      summary: Back to the default look
+      operationId: resetBranchTheme
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Reset
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/branch-profiles:
+    get:
+      tags: [theme]
+      summary: The contact of the caller's branches
+      description: Setting > Profil Klinik (`/setting/profil-klinik`).
+      operationId: listBranchProfiles
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BranchProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/branch-profiles/{kode}:
+    put:
+      tags: [theme]
+      summary: Set the contact of one of the caller's branches
+      operationId: saveBranchProfile
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: kode
+          in: path
+          required: true
+          schema: { type: string }
+          description: One of the caller's branches (others get 404)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchContact'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchProfile'
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/branches:
     get:
       tags: [admin]
@@ -7853,7 +8202,7 @@ components:
         isEdit: { type: boolean }
     RegisterRequest:
       type: object
-      required: [email, password, confirmPassword]
+      required: [email, password, confirmPassword, branchCode, branchName, jenisKlinik]
       properties:
         email:
           type: string
@@ -7870,6 +8219,21 @@ components:
           type: string
           format: password
           example: password123
+        branchCode:
+          type: string
+          description: Kode Klinik, the new branch code. Letters, numbers, - and _.
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 3
+          example: KMX
+        branchName:
+          type: string
+          description: Nama Klinik
+          maxLength: 50
+          example: Klinik Medika X
+        jenisKlinik:
+          type: string
+          enum: [Klinik Utama, Klinik Pratama]
+          example: Klinik Pratama
 
     LoginRequest:
       type: object
@@ -7894,6 +8258,16 @@ components:
           type: string
           format: email
           example: alice@example.com
+        role:
+          type: string
+          example: Owner
+        branchCode:
+          type: string
+          description: The new branch the user is mapped to
+          example: KMX
+        jenisKlinik:
+          type: string
+          enum: [Klinik Utama, Klinik Pratama]
 
     TokenResponse:
       type: object
@@ -7963,6 +8337,109 @@ components:
         userCount:
           type: integer
           example: 1
+        level:
+          type: integer
+          nullable: true
+          description: Rank in the hierarchy (1 Superadmin … 8 Marketing); null for roles made in the app
+          example: 5
+
+    BranchContact:
+      type: object
+      properties:
+        alamat: { type: string, maxLength: 200 }
+        telp: { type: string, maxLength: 200, description: 'The clinic''s phone ("No HP"): numbers, spaces and + - ( ) / only' }
+        noWa: { type: string, maxLength: 20, description: 'One WhatsApp number; spaces, dashes and brackets are removed (8-15 digits, optional +)' }
+        contactPerson: { type: string, maxLength: 100 }
+        email: { type: string, maxLength: 254, format: email }
+        website: { type: string, maxLength: 200, description: 'http(s) address; https:// is added when missing' }
+
+    BranchProfile:
+      allOf:
+        - $ref: '#/components/schemas/BranchContact'
+        - type: object
+          properties:
+            kode: { type: string, example: KMX }
+            nama: { type: string }
+            jenisKlinik: { type: string, enum: [Klinik Utama, Klinik Pratama] }
+
+    StaffMember:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        roleId: { type: integer, nullable: true }
+        roleName: { type: string, nullable: true, example: Perawat }
+        branches:
+          type: array
+          description: The member's branches among the caller's branches
+          items: { type: string }
+          example: [KMX]
+        editable:
+          type: boolean
+          description: Ranked below the caller (or without a role) and not the caller
+        defaultBranch:
+          type: string
+          nullable: true
+          description: The member's default clinic, when it is one of the caller's branches
+
+    StaffInput:
+      type: object
+      required: [password, roleId, branches]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Create only
+        password:
+          type: string
+          format: password
+          description: 8–72 characters. Required on create; on update "" keeps the current password
+        roleId:
+          type: integer
+          description: A role ranked below the caller's
+        branches:
+          type: array
+          minItems: 1
+          items: { type: string }
+          description: Some of the caller's branches
+        defaultBranch:
+          type: string
+          description: One of branches, the member's default clinic. Optional; on create the first branch, on update the current one is kept
+
+    ThemeInput:
+      type: object
+      required: [primaryColor, accentColor, sidebarBg, sidebarText]
+      properties:
+        displayName: { type: string, maxLength: 50, description: 'Shown under "RME"; empty = the branch name' }
+        primaryColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', example: '#2f6fde' }
+        accentColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', example: '#0f8a7e' }
+        sidebarBg: { type: string, pattern: '^#[0-9a-fA-F]{6}$', example: '#f1f2f4' }
+        sidebarText: { type: string, pattern: '^#[0-9a-fA-F]{6}$', example: '#3b4148' }
+        logo: { type: string, description: 'data:image/png|jpeg|webp;base64,... (max 200 KB) or empty' }
+
+    Theme:
+      allOf:
+        - $ref: '#/components/schemas/ThemeInput'
+        - type: object
+          properties:
+            updatedAt: { type: string, format: date-time }
+            updatedBy: { type: string, format: email }
+
+    MyTheme:
+      type: object
+      properties:
+        branches:
+          type: array
+          items:
+            type: object
+            properties:
+              kode: { type: string }
+              nama: { type: string }
+        defaultBranch: { type: string, nullable: true, example: KMX }
+        theme:
+          allOf:
+            - $ref: '#/components/schemas/Theme'
+          nullable: true
 
     RoleInput:
       type: object
@@ -8020,6 +8497,11 @@ components:
           type: string
         telp:
           type: string
+          description: The clinic's phone ("No HP"), printed on the nota
+        noWa: { type: string, example: '081234567890' }
+        contactPerson: { type: string }
+        email: { type: string, format: email }
+        website: { type: string, example: 'https://www.klinik.com' }
         kodeKwt:
           type: string
           description: kode_kwt (may differ from kode)
@@ -8054,6 +8536,9 @@ components:
         isInternal:
           type: boolean
           description: isinternal = 1 (own clinic) or 0 (partner)
+        jenisKlinik:
+          type: string
+          enum: [Klinik Utama, Klinik Pratama]
 
     BranchInput:
       type: object
@@ -8076,6 +8561,11 @@ components:
         telp:
           type: string
           maxLength: 200
+          description: Numbers, spaces and + - ( ) / only
+        noWa: { type: string, maxLength: 20, description: 'One WhatsApp number; spaces, dashes and brackets are removed (8-15 digits, optional +)' }
+        contactPerson: { type: string, maxLength: 100 }
+        email: { type: string, maxLength: 254, format: email }
+        website: { type: string, maxLength: 200, description: 'http(s) address; https:// is added when missing' }
         kodeKwt:
           type: string
           maxLength: 10
@@ -8111,6 +8601,10 @@ components:
         isInternal:
           type: boolean
           default: false
+        jenisKlinik:
+          type: string
+          enum: [Klinik Utama, Klinik Pratama]
+          default: Klinik Utama
 
     OptionList:
       type: array

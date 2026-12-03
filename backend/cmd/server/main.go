@@ -16,6 +16,7 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/auth"
 	"github.com/example/be_jwt_golang/backend/internal/branch"
 	"github.com/example/be_jwt_golang/backend/internal/branchauth"
+	"github.com/example/be_jwt_golang/backend/internal/branchprofile"
 	"github.com/example/be_jwt_golang/backend/internal/complaint"
 	"github.com/example/be_jwt_golang/backend/internal/config"
 	"github.com/example/be_jwt_golang/backend/internal/db"
@@ -51,7 +52,9 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/riwayatpasien"
 	"github.com/example/be_jwt_golang/backend/internal/role"
 	"github.com/example/be_jwt_golang/backend/internal/settingbarcode"
+	"github.com/example/be_jwt_golang/backend/internal/staff"
 	"github.com/example/be_jwt_golang/backend/internal/stokadjus"
+	"github.com/example/be_jwt_golang/backend/internal/theme"
 	"github.com/example/be_jwt_golang/backend/internal/tindakan"
 	"github.com/example/be_jwt_golang/backend/internal/user"
 )
@@ -92,6 +95,9 @@ func main() {
 	menuHandler.Routes(mux, tokens.Middleware)
 	role.NewHandler(role.NewPostgresRepository(pool), menuRepo).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	branch.NewHandler(branch.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
+	staff.NewHandler(staff.NewPostgresRepository(pool), bcrypt.DefaultCost).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
+	theme.NewHandler(theme.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
+	branchprofile.NewHandler(branchprofile.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	mux.Handle("GET /api/me/branches", tokens.Middleware(branchauth.MineHandler(func(ctx context.Context, userID string) ([]branchauth.Branch, error) {
 		return branchauth.ForUser(ctx, pool, userID)
 	})))

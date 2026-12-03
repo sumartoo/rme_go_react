@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useOutletContext } from "react-router-dom";
 import { ChevronLeft, ChevronRight, LogOut, Menu } from "lucide-react";
-import { api, ApiError, MenuItem, MeResponse } from "../api";
+import { api, ApiError, MenuItem, MeResponse, MyTheme } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import { applyTheme } from "../theme";
 import { findPageTrail } from "./menuUtils";
 import Sidebar from "./Sidebar";
 
@@ -12,6 +13,8 @@ export interface LayoutContext {
   menus: MenuItem[] | null;
   /** Reloads the sidebar in the background, e.g. after a role's menus change. */
   refreshMenus: () => Promise<void>;
+  /** Reloads the look of the user's default clinic, e.g. after Setting > Tampilan. */
+  refreshTheme: () => Promise<void>;
 }
 
 const COLLAPSED_KEY = "sidebarCollapsed";
@@ -83,21 +86,43 @@ export default function AppLayout() {
     // Load once per mount (and on retry); sliding token refreshes should not refetch.
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sidebar title: "RME <branch>" for a user with exactly one branch, otherwise "RME".
-  const [brandBranch, setBrandBranch] = useState("");
-  useEffect(() => {
+  // The user's default clinic gives the app its look and the sidebar title
+  // "RME <clinic>". Users with several branches switch it in the top bar.
+  const [myTheme, setMyTheme] = useState<MyTheme | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const showTheme = useCallback((res: MyTheme) => {
+    setMyTheme(res);
+    applyTheme(res.theme);
+  }, []);
+  const refreshTheme = useCallback(async () => {
     if (!token) return;
-    let cancelled = false;
-    api
-      .myBranches(token)
-      .then((res) => !cancelled && setBrandBranch(res.branches.length === 1 ? res.branches[0].nama || res.branches[0].kode : ""))
-      .catch(() => {
-        // Not critical: the title stays "RME".
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      showTheme(await api.myTheme(token));
+    } catch {
+      // Not critical: the current look stays.
+    }
+  }, [token, showTheme]);
+  useEffect(() => {
+    void refreshTheme();
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back to the default look after logging out.
+  useEffect(() => () => applyTheme(null), []);
+
+  const switchBranch = async (kode: string) => {
+    if (!token) return;
+    setSwitching(true);
+    try {
+      showTheme(await api.setDefaultBranch(token, kode));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) logout("Your session has expired. Please log in again.");
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const defaultBranch = myTheme?.branches.find((b) => b.kode === myTheme.defaultBranch);
+  const brandBranch = myTheme?.theme?.displayName || defaultBranch?.nama || defaultBranch?.kode || "";
+  const logo = myTheme?.theme?.logo ?? "";
   const brand = brandBranch ? `RME ${brandBranch}` : "RME";
 
   const refreshMenus = useCallback(async () => {
@@ -128,8 +153,11 @@ export default function AppLayout() {
       <aside className="sidebar" id="sidebar">
         <div className="sidebar-brand">
           <span className="sidebar-brand-name" title={brand}>
-            RME
-            {brandBranch && <small className="sidebar-brand-branch">{brandBranch}</small>}
+            {logo && <img className="sidebar-brand-logo" src={logo} alt="" />}
+            <span className="sidebar-brand-text">
+              RME
+              {brandBranch && <small className="sidebar-brand-branch">{brandBranch}</small>}
+            </span>
           </span>
           <button
             ref={collapseBtn}
@@ -185,6 +213,18 @@ export default function AppLayout() {
               {trail.sub && <li>{trail.sub}</li>}
             </ol>
           </nav>
+          {myTheme && myTheme.branches.length > 1 && (
+            <label className="topbar-branch" title="Klinik default: tampilan aplikasi mengikuti klinik ini">
+              <span>Klinik</span>
+              <select value={myTheme.defaultBranch ?? ""} disabled={switching} onChange={(e) => void switchBranch(e.target.value)}>
+                {myTheme.branches.map((b) => (
+                  <option key={b.kode} value={b.kode}>
+                    {b.nama || b.kode}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {me && (
             <span className="topbar-user">
               {me.email}
@@ -198,7 +238,7 @@ export default function AppLayout() {
         </header>
 
         <main className="content">
-          <Outlet context={{ me, menus, refreshMenus } satisfies LayoutContext} />
+          <Outlet context={{ me, menus, refreshMenus, refreshTheme } satisfies LayoutContext} />
         </main>
       </div>
     </div>

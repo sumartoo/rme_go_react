@@ -149,15 +149,19 @@ Seeded by `017_roles.sql`:
 
 ### Demo users
 
-With `SEED_DEMO_USERS=true` (set in `.env.example`), the backend creates these users on startup if they do not exist yet. It never overwrites an existing user.
+Migration `064_demo_user_per_role.sql` creates one user per role, mapped to branch `MED`. With `SEED_DEMO_USERS=true` (set in `.env.example`), the backend also creates them on startup if they do not exist yet. Neither overwrites an existing password. The Superadmin is `atosumarto@gmail.com` (migration 062).
 
-| Email                | Password    | Role          |
-|----------------------|-------------|---------------|
-| `admin@medika.com`   | `Medika123` | `Admin`       |
-| `cs@medika.com`      | `Medika123` | `Pendaftaran` |
-| `perawat@medika.com` | `Medika123` | `Perawat`     |
+| Email                  | Password    | Role        |
+|------------------------|-------------|-------------|
+| `owner@medika.com`     | `Medika123` | `Owner`     |
+| `admin@medika.com`     | `Medika123` | `Admin`     |
+| `cs@medika.com`        | `Medika123` | `CS`        |
+| `perawat@medika.com`   | `Medika123` | `Perawat`   |
+| `dokter@medika.com`    | `Medika123` | `Dokter`    |
+| `kasir@medika.com`     | `Medika123` | `Kasir`     |
+| `marketing@medika.com` | `Medika123` | `Marketing` |
 
-The password is public, so keep `SEED_DEMO_USERS=false` in production. If the demo users were already created somewhere they should not exist, delete them.
+The password is public, so keep `SEED_DEMO_USERS=false` in production. Migration 064 creates them on every database, so delete them or change their passwords on a production server.
 
 ## Management › Cabang (branches)
 

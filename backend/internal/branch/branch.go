@@ -17,6 +17,15 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/httpx"
 )
 
+// Jenis klinik values (refbranch.jenis_klinik).
+const (
+	JenisUtama   = "Klinik Utama"
+	JenisPratama = "Klinik Pratama"
+)
+
+// ValidJenis reports whether v is one of the jenis klinik values.
+func ValidJenis(v string) bool { return v == JenisUtama || v == JenisPratama }
+
 var (
 	ErrNotFound  = errors.New("branch not found")
 	ErrCodeTaken = errors.New("branch code already exists")
@@ -24,11 +33,10 @@ var (
 
 // Branch is what the API returns. The secret key itself is never sent back.
 type Branch struct {
-	ID             int    `json:"id"`
-	Kode           string `json:"kode"`
-	Nama           string `json:"nama"`
-	Alamat         string `json:"alamat"`
-	Telp           string `json:"telp"`
+	ID   int    `json:"id"`
+	Kode string `json:"kode"`
+	Nama string `json:"nama"`
+	Contact
 	KodeKwt        string `json:"kodeKwt"`
 	NPWP           string `json:"npwp"`
 	NamaNPWP       string `json:"namaNpwp"`
@@ -41,15 +49,15 @@ type Branch struct {
 	OrganizationID string `json:"organizationId"`
 	IsActive       bool   `json:"isActive"`
 	IsInternal     bool   `json:"isInternal"`
+	JenisKlinik    string `json:"jenisKlinik"`
 }
 
 // Input is the create/update body. Kode is only used on create (it is the
 // primary key); on update an empty secretKey keeps the stored one.
 type Input struct {
-	Kode           string `json:"kode"`
-	Nama           string `json:"nama"`
-	Alamat         string `json:"alamat"`
-	Telp           string `json:"telp"`
+	Kode string `json:"kode"`
+	Nama string `json:"nama"`
+	Contact
 	KodeKwt        string `json:"kodeKwt"`
 	NPWP           string `json:"npwp"`
 	NamaNPWP       string `json:"namaNpwp"`
@@ -61,6 +69,7 @@ type Input struct {
 	OrganizationID string `json:"organizationId"`
 	IsActive       bool   `json:"isActive"`
 	IsInternal     bool   `json:"isInternal"`
+	JenisKlinik    string `json:"jenisKlinik"`
 }
 
 var kodePattern = regexp.MustCompile(`^[A-Z0-9_-]+$`)
@@ -68,7 +77,7 @@ var kodePattern = regexp.MustCompile(`^[A-Z0-9_-]+$`)
 // Normalize trims every field, uppercases kode and returns per-field errors.
 // Limits match the varchar sizes of refbranch. checkKode is false on update.
 func (in *Input) Normalize(checkKode bool) httpx.FieldErrors {
-	for _, f := range []*string{&in.Kode, &in.Nama, &in.Alamat, &in.Telp, &in.KodeKwt, &in.NPWP, &in.NamaNPWP,
+	for _, f := range []*string{&in.Kode, &in.Nama, &in.KodeKwt, &in.NPWP, &in.NamaNPWP,
 		&in.DBHbee, &in.KodeFasyankes, &in.NamaFasyankes, &in.ClientKey, &in.SecretKey, &in.OrganizationID} {
 		*f = strings.TrimSpace(*f)
 	}
@@ -94,8 +103,7 @@ func (in *Input) Normalize(checkKode bool) httpx.FieldErrors {
 		errs["nama"] = "Nama Cabang is required"
 	}
 	maxLen("nama", "Nama Cabang", in.Nama, 50)
-	maxLen("alamat", "Alamat", in.Alamat, 200)
-	maxLen("telp", "Telp", in.Telp, 200)
+	in.NormalizeContact(errs)
 	maxLen("kodeKwt", "Kode KWT", in.KodeKwt, 10)
 	maxLen("npwp", "NPWP", in.NPWP, 50)
 	maxLen("namaNpwp", "Nama NPWP", in.NamaNPWP, 100)
@@ -105,6 +113,12 @@ func (in *Input) Normalize(checkKode bool) httpx.FieldErrors {
 	maxLen("clientKey", "Client Key", in.ClientKey, 100)
 	maxLen("secretKey", "Secret Key", in.SecretKey, 100)
 	maxLen("organizationId", "Organization ID", in.OrganizationID, 100)
+	in.JenisKlinik = strings.TrimSpace(in.JenisKlinik)
+	if in.JenisKlinik == "" {
+		in.JenisKlinik = JenisUtama
+	} else if !ValidJenis(in.JenisKlinik) {
+		errs["jenisKlinik"] = "Jenis Klinik must be Klinik Utama or Klinik Pratama"
+	}
 	return errs
 }
 
@@ -129,13 +143,15 @@ const columns = `id, kode, COALESCE(nama, ''), COALESCE(alamat, ''), COALESCE(te
 	COALESCE(kode_fasyankes, ''), COALESCE(nama_fasyankes, ''), COALESCE(clientkey, ''),
 	COALESCE(secretkey, '') <> '',
 	CASE WHEN length(secretkey) >= 12 THEN right(secretkey, 4) ELSE '' END,
-	COALESCE(organizationid, ''), COALESCE(isactive, 0) = 1, isinternal = 1`
+	COALESCE(organizationid, ''), COALESCE(isactive, 0) = 1, isinternal = 1, jenis_klinik,
+	COALESCE(no_wa, ''), COALESCE(contact_person, ''), COALESCE(email, ''), COALESCE(website, '')`
 
 func scan(row pgx.Row) (Branch, error) {
 	var b Branch
 	err := row.Scan(&b.ID, &b.Kode, &b.Nama, &b.Alamat, &b.Telp, &b.KodeKwt, &b.NPWP, &b.NamaNPWP, &b.DBHbee,
 		&b.KodeFasyankes, &b.NamaFasyankes, &b.ClientKey, &b.SecretKeySet, &b.SecretKeyHint,
-		&b.OrganizationID, &b.IsActive, &b.IsInternal)
+		&b.OrganizationID, &b.IsActive, &b.IsInternal, &b.JenisKlinik,
+		&b.NoWA, &b.ContactPerson, &b.Email, &b.Website)
 	return b, err
 }
 
@@ -167,12 +183,15 @@ func (p *PostgresRepository) List(ctx context.Context) ([]Branch, error) {
 func (p *PostgresRepository) Create(ctx context.Context, in Input) (Branch, error) {
 	b, err := scan(p.pool.QueryRow(ctx,
 		`INSERT INTO refbranch (kode, nama, alamat, telp, kode_kwt, npwp, nama_npwp, db_hbee,
-		                        kode_fasyankes, nama_fasyankes, clientkey, secretkey, organizationid, isactive, isinternal)
+		                        kode_fasyankes, nama_fasyankes, clientkey, secretkey, organizationid, isactive, isinternal, jenis_klinik,
+		                        no_wa, contact_person, email, website)
 		 VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''),
-		         NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), $14, $15)
+		         NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''), $14, $15, $16,
+		         NULLIF($17, ''), NULLIF($18, ''), NULLIF($19, ''), NULLIF($20, ''))
 		 RETURNING `+columns,
 		in.Kode, in.Nama, in.Alamat, in.Telp, in.KodeKwt, in.NPWP, in.NamaNPWP, in.DBHbee,
-		in.KodeFasyankes, in.NamaFasyankes, in.ClientKey, in.SecretKey, in.OrganizationID, flag(in.IsActive), flag(in.IsInternal)))
+		in.KodeFasyankes, in.NamaFasyankes, in.ClientKey, in.SecretKey, in.OrganizationID, flag(in.IsActive), flag(in.IsInternal),
+		in.JenisKlinik, in.NoWA, in.ContactPerson, in.Email, in.Website))
 	return b, translate(err)
 }
 
@@ -182,11 +201,13 @@ func (p *PostgresRepository) Update(ctx context.Context, kode string, in Input) 
 		        kode_kwt = NULLIF($5, ''), npwp = NULLIF($6, ''), nama_npwp = NULLIF($7, ''), db_hbee = NULLIF($8, ''),
 		        kode_fasyankes = NULLIF($9, ''), nama_fasyankes = NULLIF($10, ''), clientkey = NULLIF($11, ''),
 		        secretkey = COALESCE(NULLIF($12, ''), secretkey),
-		        organizationid = NULLIF($13, ''), isactive = $14, isinternal = $15
+		        organizationid = NULLIF($13, ''), isactive = $14, isinternal = $15, jenis_klinik = $16,
+		        no_wa = NULLIF($17, ''), contact_person = NULLIF($18, ''), email = NULLIF($19, ''), website = NULLIF($20, '')
 		 WHERE kode = $1
 		 RETURNING `+columns,
 		kode, in.Nama, in.Alamat, in.Telp, in.KodeKwt, in.NPWP, in.NamaNPWP, in.DBHbee,
-		in.KodeFasyankes, in.NamaFasyankes, in.ClientKey, in.SecretKey, in.OrganizationID, flag(in.IsActive), flag(in.IsInternal)))
+		in.KodeFasyankes, in.NamaFasyankes, in.ClientKey, in.SecretKey, in.OrganizationID, flag(in.IsActive), flag(in.IsInternal),
+		in.JenisKlinik, in.NoWA, in.ContactPerson, in.Email, in.Website))
 	return b, translate(err)
 }
 

@@ -30,7 +30,11 @@ func TestNormalize(t *testing.T) {
 		// Limits follow the varchar sizes of refbranch.
 		{Input{Kode: "CTM", Nama: strings.Repeat("n", 51)}, "nama"},
 		{Input{Kode: "CTM", Nama: "X", KodeKwt: strings.Repeat("K", 11)}, "kodeKwt"},
-		{Input{Kode: "CTM", Nama: "X", Alamat: strings.Repeat("a", 201)}, "alamat"},
+		{Input{Kode: "CTM", Nama: "X", Contact: Contact{Alamat: strings.Repeat("a", 201)}}, "alamat"},
+		{Input{Kode: "CTM", Nama: "X", Contact: Contact{NoWA: "0812"}}, "noWa"},
+		{Input{Kode: "CTM", Nama: "X", Contact: Contact{Email: "nope"}}, "email"},
+		{Input{Kode: "CTM", Nama: "X", Contact: Contact{Website: "javascript:alert(1)"}}, "website"},
+		{Input{Kode: "CTM", Nama: "X", Contact: Contact{Telp: "call me"}}, "telp"},
 		{Input{Kode: "CTM", Nama: "X", SecretKey: strings.Repeat("s", 101)}, "secretKey"},
 		{Input{Kode: "CTM", Nama: "X", DBHbee: strings.Repeat("d", 51)}, "dbHbee"},
 	}
@@ -68,7 +72,7 @@ func (f *fakeRepo) save(kode string, in Input) Branch {
 	}
 	s := f.secrets[kode]
 	b := Branch{Kode: kode, Nama: in.Nama, KodeKwt: in.KodeKwt, ClientKey: in.ClientKey, SecretKeySet: s != "",
-		IsActive: in.IsActive, IsInternal: in.IsInternal}
+		IsActive: in.IsActive, IsInternal: in.IsInternal, JenisKlinik: in.JenisKlinik}
 	if len(s) >= 12 {
 		b.SecretKeyHint = s[len(s)-4:]
 	}
