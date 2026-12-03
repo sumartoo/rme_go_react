@@ -171,7 +171,8 @@ The password is public, so keep `SEED_DEMO_USERS=false` in production. Migration
 - `POST /api/auth/login` writes one row to `user_login_logs` (`user_id`, `login_at`, `ip_address`, `browser`, `user_agent`; migrations `067_user_login_logs.sql` and `068_login_log_client.sql`). Failed logins and token refreshes are not logged. If writing the row fails, the login still succeeds and the server log says so.
 - `browser` is a summary of the `User-Agent` header, e.g. `Chrome 142 (Windows)`; the User Agent column has the full header (hover to read all of it). Browsers that identify themselves as Chrome (Brave, for example) are listed as Chrome, and Windows 11 cannot be told from Windows 10.
 - The IP address comes from `X-Forwarded-For`, counting back `TRUSTED_PROXY_HOPS` entries (default `1`, the frontend's nginx), so a client cannot fake it through the frontend. A caller that reaches the backend port directly can, so do not expose `BACKEND_PORT` in production.
-- **Docker Desktop (Windows/Mac) hides the client address**: nginx sees every visitor as the Docker gateway, e.g. `172.23.0.1`. To log real addresses, run on a Linux server, or put a reverse proxy that sets `X-Forwarded-For` on the host itself in front of `FRONTEND_PORT` and set `TRUSTED_PROXY_HOPS=2`.
+- In production the server's own nginx is a second proxy, so `deploy/docker-compose.prod.yml` defaults to `2`. That nginx must send `X-Forwarded-For` (see [One-time server setup](#one-time-server-setup)); otherwise every login shows the Docker gateway, e.g. `172.23.0.1`.
+- **Docker Desktop (Windows/Mac) hides the client address**: nginx sees every visitor as the Docker gateway, e.g. `172.23.0.1`. This is only about the local setup. To log real addresses there, put a reverse proxy that sets `X-Forwarded-For` on the host itself in front of `FRONTEND_PORT` and set `TRUSTED_PROXY_HOPS=2`.
 - `user_id` has no foreign key, so the log outlives the account.
 - Only `Superadmin` has the menu at first; grant it to other roles in Management › Role. They see their own logins and those of users who share one of their branches.
 
@@ -1047,6 +1048,18 @@ On a Linux server with Docker Engine and the Compose plugin:
 2. **PostgreSQL**: create the database and a user for the app. The containers connect from the Docker networks, so in `postgresql.conf` set `listen_addresses = '*'` (or the Docker gateway addresses), and in `pg_hba.conf` add `host new_rme rme 172.16.0.0/12 scram-sha-256`. Then restart PostgreSQL. Keep port 5432 closed to the internet in the firewall.
 3. **Settings**: as the deploy user `mkdir -p /home/deploy/apps/new_rme`, copy [deploy/.env.example](deploy/.env.example) to `/home/deploy/apps/new_rme/.env`, fill in `DATABASE_URL` and a new `JWT_SECRET` (`openssl rand -hex 32`), and run `chmod 600 /home/deploy/apps/new_rme/.env`. The secrets stay on the server, not in GitHub.
 4. **Data**: to copy the lab data, run `scripts/import-lab-all.sh` with `DATABASE_URL` pointing at the server's database, or restore a `pg_dump`.
+5. **Reverse proxy**: the server's nginx (HTTPS) passes requests to the frontend container. `X-Forwarded-For` is what puts the visitor's IP address in Audit Trail › Riwayat Login:
+
+   ```nginx
+   location / {
+       proxy_pass http://127.0.0.1:81;   # FRONTEND_PORT
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+   }
+   ```
+
+   With Cloudflare's proxy in front as well, set `TRUSTED_PROXY_HOPS=3` in `.env`.
 
 ### GitHub settings
 
