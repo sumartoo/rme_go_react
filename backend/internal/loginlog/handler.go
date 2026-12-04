@@ -44,15 +44,15 @@ func intParam(r *http.Request, name string, def, lo, hi int) int {
 	return min(max(v, lo), hi)
 }
 
-// List returns one page of logins the caller may see, newest first.
-//
-// Query: from, to (YYYY-MM-DD, default the last 30 days), q (email, user id,
-// IP address or browser), sort (loginAt, email, ipAddress, browser), dir, page, size (1..5000).
-func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+// ParseListParams reads the query of an audit log list, answering 400 and
+// returning false when it is invalid: from, to (YYYY-MM-DD, default the last 30
+// days), q, sort, dir, page, size (1..5000). A sort key that is not sortable
+// becomes timeKey, newest first.
+func ParseListParams(w http.ResponseWriter, r *http.Request, now time.Time, timeKey string, sortable func(string) bool) (ListParams, bool) {
 	q := r.URL.Query()
 	from, to := q.Get("from"), q.Get("to")
 	if to == "" {
-		to = pendaftaran.ClinicToday(h.now())
+		to = pendaftaran.ClinicToday(now)
 	}
 	toDate, err := time.Parse(time.DateOnly, to)
 	if err == nil && from == "" {
@@ -61,24 +61,36 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	fromDate, fromErr := time.Parse(time.DateOnly, from)
 	if err != nil || fromErr != nil || toDate.Before(fromDate) {
 		httpx.WriteValidation(w, httpx.FieldErrors{"from": "Use a valid date range (YYYY-MM-DD, from ≤ to)"})
-		return
+		return ListParams{}, false
 	}
 	size := intParam(r, "size", 20, 1, MaxPageSize)
 	page := intParam(r, "page", 1, 1, 1_000_000)
 	sort, desc := q.Get("sort"), q.Get("dir") != "asc"
-	if !Sortable(sort) {
-		sort, desc = "loginAt", true
+	if !sortable(sort) {
+		sort, desc = timeKey, true
 	}
 	id, _ := auth.IdentityFrom(r.Context())
-	res, err := h.repo.List(r.Context(), ListParams{
+	return ListParams{
 		ViewerID: id.UserID, From: from, To: to, Search: strings.TrimSpace(q.Get("q")),
 		Sort: sort, Desc: desc, Limit: size, Offset: (page - 1) * size,
-	})
+	}, true
+}
+
+// List returns one page of logins the caller may see, newest first.
+//
+// Query: see ParseListParams; q searches email, user id, IP address and
+// browser; sort is loginAt, email, ipAddress or browser.
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	p, ok := ParseListParams(w, r, h.now(), "loginAt", Sortable)
+	if !ok {
+		return
+	}
+	res, err := h.repo.List(r.Context(), p)
 	if err != nil {
 		httpx.InternalError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"rows": res.Rows, "total": res.Total, "unfilteredTotal": res.UnfilteredTotal, "from": from, "to": to,
+		"rows": res.Rows, "total": res.Total, "unfilteredTotal": res.UnfilteredTotal, "from": p.From, "to": p.To,
 	})
 }

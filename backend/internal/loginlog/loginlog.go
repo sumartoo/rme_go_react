@@ -81,19 +81,25 @@ func Sortable(key string) bool {
 	return ok
 }
 
-const fromWhere = ` FROM user_login_logs l
-	LEFT JOIN users u ON u.id = l.user_id
-	WHERE l.login_at >= ($2::date)::timestamp AT TIME ZONE '` + pendaftaran.ClinicTimeZone + `'
-	  AND l.login_at < ($3::date + 1)::timestamp AT TIME ZONE '` + pendaftaran.ClinicTimeZone + `'
-	  AND (l.user_id = $1::uuid
+// VisibleCond limits the rows of a log table l to what user $1 may see: all of
+// them for a role with all menus, otherwise their own and those of users who
+// share one of their branches.
+const VisibleCond = `(l.user_id = $1::uuid
 	       OR EXISTS (SELECT 1 FROM users v JOIN roles r ON r.id = v.role_id WHERE v.id = $1::uuid AND r.all_access)
 	       OR l.user_id::text IN (SELECT o.userid FROM refbranchauth m JOIN refbranchauth o ON o.branch = m.branch
 	                              WHERE m.userid = ($1::uuid)::text))`
 
+const fromWhere = ` FROM user_login_logs l
+	LEFT JOIN users u ON u.id = l.user_id
+	WHERE l.login_at >= ($2::date)::timestamp AT TIME ZONE '` + pendaftaran.ClinicTimeZone + `'
+	  AND l.login_at < ($3::date + 1)::timestamp AT TIME ZONE '` + pendaftaran.ClinicTimeZone + `'
+	  AND ` + VisibleCond
+
 const searchCond = ` AND (u.email ILIKE $4 OR l.user_id::text ILIKE $4
 	OR host(l.ip_address) ILIKE $4 OR l.browser ILIKE $4)`
 
-func escapeLike(s string) string {
+// EscapeLike makes s match literally inside an ILIKE pattern.
+func EscapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
@@ -107,7 +113,7 @@ func (p *PostgresRepository) List(ctx context.Context, lp ListParams) (Page, err
 	cond := fromWhere
 	if lp.Search != "" {
 		cond += searchCond
-		args = append(args, "%"+escapeLike(lp.Search)+"%")
+		args = append(args, "%"+EscapeLike(lp.Search)+"%")
 		if err := p.pool.QueryRow(ctx, `SELECT count(*)`+cond, args...).Scan(&page.Total); err != nil {
 			return page, err
 		}

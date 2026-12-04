@@ -148,6 +148,17 @@ export default function AppLayout() {
 
   const trail = menus ? findPageTrail(menus, pathname) : { items: [] };
 
+  // Audit Trail > Riwayat Open Page: record each page once when it opens, not
+  // again when the menu or the token is refreshed.
+  const recorded = useRef("");
+  const canOpen = trail.items.length > 0;
+  useEffect(() => {
+    if (!token || !canOpen || recorded.current === pathname) return;
+    recorded.current = pathname;
+    // A failing log must not disturb the user.
+    api.recordPageView(token, pathname).catch(() => {});
+  }, [token, canOpen, pathname]);
+
   return (
     <div className={["app", navOpen && "nav-open", collapsed && "sidebar-collapsed"].filter(Boolean).join(" ")}>
       <aside className="sidebar" id="sidebar">

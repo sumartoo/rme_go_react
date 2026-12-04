@@ -176,6 +176,14 @@ The password is public, so keep `SEED_DEMO_USERS=false` in production. Migration
 - `user_id` has no foreign key, so the log outlives the account.
 - Only `Superadmin` has the menu at first; grant it to other roles in Management › Role. They see their own logins and those of users who share one of their branches.
 
+## Audit Trail › Riwayat Open Page
+
+`/audit-trail/riwayat-open-page` lists who opened which page: time (Asia/Jakarta), email, menu, submenu and link, newest first, with the same date range, search, exports and visibility rules as Riwayat Login. The User ID column starts hidden.
+
+- The frontend calls `POST /api/page-views` with the path on every navigation and page reload; the server adds the user, the time and the menu titles and writes `user_page_logs` (migration `069_user_page_logs.sql`). If that fails, the page still opens.
+- Only pages in the user's own menu are recorded, including their forms (`.../new`, `.../edit/<id>`, `.../view/<id>`), which get the title of the menu page they belong to.
+- The titles are stored as they were, so renaming a menu does not change the history. Rows are never deleted automatically.
+
 ## Management › Cabang (branches)
 
 `/management/cabang` lists clinic branches with their Satu Sehat settings. **+ Add** and the edit icon open a form. Use Status `Nonaktif` to retire a branch; there is no delete.
@@ -1123,6 +1131,7 @@ backend/
   internal/perujukotc         OTC referrers, "Penjual OTC" (/api/perujuk-otc)
   internal/pendaftaran        patient registrations, queue numbers, cancel (/api/pendaftaran)
   internal/pengobatan         treatment sales list and the form's lookups (registration, doctor, drug, procedure, examination, ICD-X) and the examination save (/api/pengobatan)
+  internal/pagelog            opened pages (user_page_logs), Audit Trail > Riwayat Open Page
   internal/loginlog           login log (user_login_logs), Audit Trail > Riwayat Login
   internal/branchauth         which branches a user is mapped to (refbranchauth), GET /api/me/branches
   internal/httpx              shared JSON response helpers

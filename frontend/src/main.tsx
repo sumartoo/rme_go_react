@@ -69,6 +69,7 @@ import TindakanPage from "./pages/TindakanPage";
 import UserPage from "./pages/UserPage";
 import StaffPage from "./pages/StaffPage";
 import RiwayatLoginPage from "./pages/RiwayatLoginPage";
+import RiwayatOpenPagePage from "./pages/RiwayatOpenPagePage";
 import "./styles.css";
 
 // After a deploy, a tab still running the previous build asks for chunk files
@@ -126,6 +127,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/management/user" element={<MenuGuard><UserPage /></MenuGuard>} />
             <Route path="/management/cabang" element={<MenuGuard><BranchPage /></MenuGuard>} />
             <Route path="/audit-trail/riwayat-login" element={<MenuGuard><RiwayatLoginPage /></MenuGuard>} />
+            <Route path="/audit-trail/riwayat-open-page" element={<MenuGuard><RiwayatOpenPagePage /></MenuGuard>} />
             <Route path="/staf" element={<MenuGuard><StaffPage /></MenuGuard>} />
             <Route path="/master-data-klinik/obat" element={<MenuGuard><ObatPage /></MenuGuard>} />
             <Route path="/master-data-klinik/tindakan" element={<MenuGuard><TindakanPage /></MenuGuard>} />

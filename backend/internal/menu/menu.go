@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -158,6 +159,42 @@ func CanOpen(rows []Row, path string) bool {
 	return false
 }
 
+// subPage is the part of a path that opens a form inside a menu page:
+// .../new, .../edit/<id>, .../view/<id> (as findPageTrail in the frontend).
+var subPage = regexp.MustCompile(`/(new|(edit|view)/[0-9]+)$`)
+
+// Titles returns the top menu title and the page title of path, which must be
+// reachable in rows (already filtered) or a form inside such a page. subMenu is
+// "" for a top-level page.
+func Titles(rows []Row, path string) (menu, subMenu string, ok bool) {
+	var find func(items []*Item, path string) []*Item
+	find = func(items []*Item, path string) []*Item {
+		for _, it := range items {
+			if it.Path != nil && strings.TrimRight(*it.Path, "/") == path {
+				return []*Item{it}
+			}
+			if sub := find(it.Children, path); sub != nil {
+				return append([]*Item{it}, sub...)
+			}
+		}
+		return nil
+	}
+	tree, path := BuildTree(rows), strings.TrimRight(path, "/")
+	trail := find(tree, path)
+	if trail == nil {
+		if parent := subPage.ReplaceAllString(path, ""); parent != path {
+			trail = find(tree, parent)
+		}
+	}
+	if trail == nil {
+		return "", "", false
+	}
+	if len(trail) > 1 {
+		subMenu = trail[len(trail)-1].Title
+	}
+	return trail[0].Title, subMenu, true
+}
+
 func flatten(items []*Item) []*Item {
 	var out []*Item
 	for _, it := range items {
@@ -222,6 +259,16 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"menus": BuildTree(rows), "role": a.RoleName})
+}
+
+// Titles is the package's Titles for the menu of the authenticated user.
+func (h *Handler) Titles(ctx context.Context, path string) (menu, subMenu string, ok bool, err error) {
+	rows, _, err := h.visible(ctx)
+	if err != nil {
+		return "", "", false, err
+	}
+	menu, subMenu, ok = Titles(rows, path)
+	return menu, subMenu, ok, nil
 }
 
 // RequireMenu lets a request through only when the caller's role can open

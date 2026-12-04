@@ -39,6 +39,7 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/nonlab"
 	"github.com/example/be_jwt_golang/backend/internal/obat"
 	"github.com/example/be_jwt_golang/backend/internal/orglokasi"
+	"github.com/example/be_jwt_golang/backend/internal/pagelog"
 	"github.com/example/be_jwt_golang/backend/internal/paketprice"
 	"github.com/example/be_jwt_golang/backend/internal/pasien"
 	"github.com/example/be_jwt_golang/backend/internal/pasienmcu"
@@ -99,6 +100,7 @@ func main() {
 	branch.NewHandler(branch.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	staff.NewHandler(staff.NewPostgresRepository(pool), bcrypt.DefaultCost).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	loginlog.NewHandler(loginLogs).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
+	pagelog.NewHandler(pagelog.NewPostgresRepository(pool), menuHandler.Titles).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	theme.NewHandler(theme.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	branchprofile.NewHandler(branchprofile.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	mux.Handle("GET /api/me/branches", tokens.Middleware(branchauth.MineHandler(func(ctx context.Context, userID string) ([]branchauth.Branch, error) {

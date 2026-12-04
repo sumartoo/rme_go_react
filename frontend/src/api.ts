@@ -1610,7 +1610,21 @@ export interface LoginLog {
   userAgent: string;
 }
 
-export interface LoginLogQuery {
+/** One opened page (Audit Trail > Riwayat Open Page). */
+export interface PageLog {
+  id: number;
+  userId: string;
+  /** Empty when the account no longer exists. */
+  email: string;
+  path: string;
+  menu: string;
+  /** Empty for a top-level page such as Home. */
+  subMenu: string;
+  /** YYYY-MM-DD HH:MM:SS, clinic time. */
+  openedAt: string;
+}
+
+export interface AuditLogQuery {
   from: string;
   to: string;
   page: number;
@@ -2292,6 +2306,12 @@ async function request<T>(path: string, options: { method?: string; body?: unkno
   return data as T;
 }
 
+function auditLog<T>(name: string, token: string, params: AuditLogQuery) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+  return request<{ rows: T[]; total: number; unfilteredTotal: number }>(`/api/audit-trail/${name}?${qs}`, { token });
+}
+
 /** Staf: a staff member as the signed-in Owner/Admin sees them. */
 export interface StaffMember {
   id: string;
@@ -2401,11 +2421,11 @@ export const api = {
   removeStaff: (token: string, id: string) => request<unknown>(`/api/staff/${id}`, { method: "DELETE", token }),
 
   // Audit Trail > Riwayat Login
-  loginLogs: (token: string, params: LoginLogQuery) => {
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
-    return request<{ rows: LoginLog[]; total: number; unfilteredTotal: number }>(`/api/audit-trail/riwayat-login?${qs}`, { token });
-  },
+  loginLogs: (token: string, params: AuditLogQuery) => auditLog<LoginLog>("riwayat-login", token, params),
+
+  // Audit Trail > Riwayat Open Page
+  pageLogs: (token: string, params: AuditLogQuery) => auditLog<PageLog>("riwayat-open-page", token, params),
+  recordPageView: (token: string, path: string) => request<unknown>("/api/page-views", { method: "POST", body: { path }, token }),
 
   // Management > User
   users: (token: string) =>

@@ -244,3 +244,29 @@ func TestListIsFilteredByRole(t *testing.T) {
 		t.Fatalf("unexpected body: %s", rec.Body.String())
 	}
 }
+
+func TestTitles(t *testing.T) {
+	p := func(s string) *string { return &s }
+	group := 2
+	rows := []Row{
+		{ID: 1, Title: "Home", Path: p("/dashboard")},
+		{ID: 2, Title: "Transaksi Klinik"},
+		{ID: 3, ParentID: &group, Title: "Pengobatan", Path: p("/transaksi-klinik/pengobatan")},
+	}
+	for path, want := range map[string][2]string{
+		"/dashboard":                           {"Home", ""},
+		"/transaksi-klinik/pengobatan":         {"Transaksi Klinik", "Pengobatan"},
+		"/transaksi-klinik/pengobatan/":        {"Transaksi Klinik", "Pengobatan"},
+		"/transaksi-klinik/pengobatan/new":     {"Transaksi Klinik", "Pengobatan"},
+		"/transaksi-klinik/pengobatan/edit/52": {"Transaksi Klinik", "Pengobatan"},
+	} {
+		if menu, sub, ok := Titles(rows, path); !ok || menu != want[0] || sub != want[1] {
+			t.Errorf("%s: got %q, %q, %v", path, menu, sub, ok)
+		}
+	}
+	for _, path := range []string{"", "/", "/management/user", "/transaksi-klinik/pengobatan/edit/x", "/transaksi-klinik/pengobatan/other", "/new"} {
+		if menu, sub, ok := Titles(rows, path); ok {
+			t.Errorf("%q: got %q, %q, want no page", path, menu, sub)
+		}
+	}
+}
