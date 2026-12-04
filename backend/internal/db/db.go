@@ -10,17 +10,47 @@ import (
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// ActorFunc returns the id of the signed-in user a context belongs to, or "".
+type ActorFunc func(ctx context.Context) string
+
+// actorKey is where a connection remembers the app.user_id it was last given.
+const actorKey = "app.user_id"
+
+// setActor tells the database on whose behalf a connection is about to be used,
+// for the change log triggers (070_data_change_logs.sql). It must also clear
+// the previous user, or their name would end up on someone else's change.
+func setActor(actor ActorFunc) func(context.Context, *pgx.Conn) (bool, error) {
+	return func(ctx context.Context, conn *pgx.Conn) (bool, error) {
+		id := actor(ctx)
+		data := conn.PgConn().CustomData()
+		if last, _ := data[actorKey].(string); last == id {
+			return true, nil
+		}
+		if _, err := conn.Exec(ctx, `SELECT set_config('app.user_id', $1, false)`, id); err != nil {
+			return false, err // the connection's user is unknown now: drop it
+		}
+		data[actorKey] = id
+		return true, nil
+	}
+}
+
 // Connect opens a pool, retrying while the database is starting up.
-func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+func Connect(ctx context.Context, url string, actor ActorFunc) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	cfg.PrepareConn = setActor(actor)
 	var lastErr error
 	for attempt := 1; attempt <= 15; attempt++ {
-		pool, err := pgxpool.New(ctx, url)
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
 		if err == nil {
 			if err = pool.Ping(ctx); err == nil {
 				return pool, nil
@@ -63,6 +93,23 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := applyOnce(ctx, pool, f); err != nil {
 			return fmt.Errorf("migration %s: %w", f, err)
 		}
+	}
+	return attachChangeLog(ctx, pool)
+}
+
+// attachChangeLog puts the change log trigger on tables that lack it, so a
+// table added by a later migration is logged without further work.
+func attachChangeLog(ctx context.Context, pool *pgxpool.Pool) error {
+	rows, err := pool.Query(ctx, `SELECT attach_change_log_triggers()`)
+	if err != nil {
+		return fmt.Errorf("attach change log: %w", err)
+	}
+	skipped, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("attach change log: %w", err)
+	}
+	if len(skipped) > 0 {
+		log.Printf("change log: no permission to log changes of %v (owned by another database user)", skipped)
 	}
 	return nil
 }

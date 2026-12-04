@@ -1624,6 +1624,24 @@ export interface PageLog {
   openedAt: string;
 }
 
+/** One changed column, or a whole added or deleted record (Audit Trail > Change Data Log). */
+export interface ChangeLog {
+  id: number;
+  userId: string;
+  /** Empty when the account no longer exists. */
+  email: string;
+  table: string;
+  /** Primary key of the record. */
+  rowKey: string;
+  action: "Tambah" | "Ubah" | "Hapus";
+  /** Empty for Tambah and Hapus: the value is then the whole record as JSON. */
+  column: string;
+  oldValue: string | null;
+  newValue: string | null;
+  /** YYYY-MM-DD HH:MM:SS, clinic time. */
+  changedAt: string;
+}
+
 export interface AuditLogQuery {
   from: string;
   to: string;
@@ -2425,6 +2443,9 @@ export const api = {
 
   // Audit Trail > Riwayat Open Page
   pageLogs: (token: string, params: AuditLogQuery) => auditLog<PageLog>("riwayat-open-page", token, params),
+  // Audit Trail > Change Data Log
+  changeLogs: (token: string, params: AuditLogQuery) => auditLog<ChangeLog>("change-data-log", token, params),
+  /** Reports an opened page for Riwayat Open Page. */
   recordPageView: (token: string, path: string) => request<unknown>("/api/page-views", { method: "POST", body: { path }, token }),
 
   // Management > User

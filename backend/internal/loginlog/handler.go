@@ -81,7 +81,7 @@ func ParseListParams(w http.ResponseWriter, r *http.Request, now time.Time, time
 // Query: see ParseListParams; q searches email, user id, IP address and
 // browser; sort is loginAt, email, ipAddress or browser.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	p, ok := ParseListParams(w, r, h.now(), "loginAt", Sortable)
+	p, ok := ParseListParams(w, r, h.now(), "loginAt", func(key string) bool { return query.Sort[key] != "" })
 	if !ok {
 		return
 	}

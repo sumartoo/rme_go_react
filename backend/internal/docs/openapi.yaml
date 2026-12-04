@@ -4395,6 +4395,59 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/audit-trail/change-data-log:
+    get:
+      tags: [audit-trail]
+      summary: Change Data Log, what users changed in the data
+      description: >-
+        One row per changed column, or per added or deleted record (data_change_logs), newest first.
+        Passwords and keys are never included. Roles with all menus see
+        every row; others see their own and those of users who share one of their branches.
+      operationId: changeDataLogList
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: from, in: query, description: Default 29 days before to, schema: { type: string, format: date } }
+        - { name: to, in: query, description: Default today (clinic date), schema: { type: string, format: date } }
+        - { name: q, in: query, description: "Part of any column except the time", schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [changedAt, email, table, action, column], default: changedAt } }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 5000, default: 20 } }
+      responses:
+        '200':
+          description: One page of changes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        userId: { type: string, format: uuid }
+                        email: { type: string, description: Empty when the account no longer exists }
+                        table: { type: string, example: refobat }
+                        rowKey: { type: string, description: Primary key of the record, example: '2485' }
+                        action: { type: string, enum: [Tambah, Ubah, Hapus] }
+                        column: { type: string, description: Empty for Tambah and Hapus; the value is then the record as JSON }
+                        oldValue: { type: string, nullable: true }
+                        newValue: { type: string, nullable: true }
+                        changedAt: { type: string, description: Clinic time (Asia/Jakarta), example: '2026-12-04 08:15:30' }
+                  total: { type: integer }
+                  unfilteredTotal: { type: integer }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/page-views:
     post:
       tags: [audit-trail]

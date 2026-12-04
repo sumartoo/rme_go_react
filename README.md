@@ -184,6 +184,17 @@ The password is public, so keep `SEED_DEMO_USERS=false` in production. Migration
 - Only pages in the user's own menu are recorded, including their forms (`.../new`, `.../edit/<id>`, `.../view/<id>`), which get the title of the menu page they belong to.
 - The titles are stored as they were, so renaming a menu does not change the history. Rows are never deleted automatically.
 
+## Audit Trail › Change Data Log
+
+`/audit-trail/change-data-log` lists what users changed in the data: time (Asia/Jakarta), user, action, table, record id, column, value before and value after. Date range, search, exports and visibility rules are those of Riwayat Login.
+
+- **Database triggers** write `data_change_logs` (migration `070_data_change_logs.sql`) in the same transaction as the change, so every page is covered. At startup the backend puts the trigger on any table that lacks it, including tables from later migrations. Tables owned by another database user cannot be covered; the server log names them.
+- `Ubah` is one row per changed column. `Tambah` and `Hapus` are one row per record, with the whole record as JSON. Last-update stamps (`update_date`, `modifiedby`, ...) are not listed.
+- Forms that save their lines by deleting and reinserting them log only the lines that really changed. A changed line shows as `Ubah` when the table has a natural key (MCU results), otherwise as `Hapus` plus `Tambah`.
+- Passwords and keys show as `(rahasia)` and images as `(gambar)`; the fact that they changed is logged. Values are cut at 4,000 characters.
+- Only changes by a signed-in user are logged: the backend passes the user in the connection setting `app.user_id`. Registration, the n8n callback, migrations, the lab import scripts and direct SQL are not.
+- The log contains patient data, so grant the menu with care. Rows are never deleted automatically.
+
 ## Management › Cabang (branches)
 
 `/management/cabang` lists clinic branches with their Satu Sehat settings. **+ Add** and the edit icon open a form. Use Status `Nonaktif` to retire a branch; there is no delete.
@@ -1131,6 +1142,7 @@ backend/
   internal/perujukotc         OTC referrers, "Penjual OTC" (/api/perujuk-otc)
   internal/pendaftaran        patient registrations, queue numbers, cancel (/api/pendaftaran)
   internal/pengobatan         treatment sales list and the form's lookups (registration, doctor, drug, procedure, examination, ICD-X) and the examination save (/api/pengobatan)
+  internal/changelog          data changes (data_change_logs, written by triggers), Audit Trail > Change Data Log
   internal/pagelog            opened pages (user_page_logs), Audit Trail > Riwayat Open Page
   internal/loginlog           login log (user_login_logs), Audit Trail > Riwayat Login
   internal/branchauth         which branches a user is mapped to (refbranchauth), GET /api/me/branches

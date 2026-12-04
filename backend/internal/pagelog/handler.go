@@ -73,7 +73,7 @@ func (h *Handler) Record(w http.ResponseWriter, r *http.Request) {
 // Query: see loginlog.ParseListParams; q searches email, user id, menu, submenu
 // and path; sort is openedAt, email, menu, subMenu or path.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	p, ok := loginlog.ParseListParams(w, r, h.now(), "openedAt", func(key string) bool { return sortColumns[key] != "" })
+	p, ok := loginlog.ParseListParams(w, r, h.now(), "openedAt", func(key string) bool { return query.Sort[key] != "" })
 	if !ok {
 		return
 	}

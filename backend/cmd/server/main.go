@@ -17,6 +17,7 @@ import (
 	"github.com/example/be_jwt_golang/backend/internal/branch"
 	"github.com/example/be_jwt_golang/backend/internal/branchauth"
 	"github.com/example/be_jwt_golang/backend/internal/branchprofile"
+	"github.com/example/be_jwt_golang/backend/internal/changelog"
 	"github.com/example/be_jwt_golang/backend/internal/complaint"
 	"github.com/example/be_jwt_golang/backend/internal/config"
 	"github.com/example/be_jwt_golang/backend/internal/db"
@@ -70,7 +71,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	pool, err := db.Connect(ctx, cfg.DatabaseURL, func(ctx context.Context) string {
+		id, _ := auth.IdentityFrom(ctx)
+		return id.UserID
+	})
 	if err != nil {
 		log.Fatalf("db: %v", err)
 	}
@@ -100,6 +104,7 @@ func main() {
 	branch.NewHandler(branch.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	staff.NewHandler(staff.NewPostgresRepository(pool), bcrypt.DefaultCost).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	loginlog.NewHandler(loginLogs).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
+	changelog.NewHandler(changelog.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	pagelog.NewHandler(pagelog.NewPostgresRepository(pool), menuHandler.Titles).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	theme.NewHandler(theme.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)
 	branchprofile.NewHandler(branchprofile.NewPostgresRepository(pool)).Routes(mux, tokens.Middleware, menuHandler.RequireMenu)

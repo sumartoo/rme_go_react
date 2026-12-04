@@ -5,12 +5,11 @@ package pagelog
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/example/be_jwt_golang/backend/internal/loginlog"
-	"github.com/example/be_jwt_golang/backend/internal/pendaftaran"
 )
 
 // Entry is a page being opened.
@@ -32,11 +31,7 @@ type Row struct {
 	OpenedAt string `json:"openedAt"` // YYYY-MM-DD HH:MM:SS, clinic time
 }
 
-type Page struct {
-	Rows            []Row
-	Total           int
-	UnfilteredTotal int
-}
+type Page = loginlog.ListPage[Row]
 
 type Repository interface {
 	Record(ctx context.Context, e Entry) error
@@ -57,62 +52,23 @@ func (p *PostgresRepository) Record(ctx context.Context, e Entry) error {
 	return err
 }
 
-// sortColumns are the sortable columns (fixed SQL, never from the request).
-var sortColumns = map[string]string{
-	"openedAt": "l.opened_at",
-	"email":    "u.email",
-	"menu":     "l.menu",
-	"subMenu":  "NULLIF(l.sub_menu, '')",
-	"path":     "l.path",
+var query = loginlog.LogQuery{
+	Table:      "user_page_logs",
+	TimeColumn: "l.opened_at",
+	Columns: `l.id, l.user_id::text, COALESCE(u.email, ''), l.path, l.menu, l.sub_menu, ` +
+		loginlog.ClinicTimestamp("l.opened_at"),
+	Search: `u.email ILIKE $4 OR l.user_id::text ILIKE $4 OR l.menu ILIKE $4 OR l.sub_menu ILIKE $4 OR l.path ILIKE $4`,
+	Sort: map[string]string{
+		"openedAt": "l.opened_at",
+		"email":    "u.email",
+		"menu":     "l.menu",
+		"subMenu":  "NULLIF(l.sub_menu, '')",
+		"path":     "l.path",
+	},
 }
 
-const fromWhere = ` FROM user_page_logs l
-	LEFT JOIN users u ON u.id = l.user_id
-	WHERE l.opened_at >= ($2::date)::timestamp AT TIME ZONE '` + pendaftaran.ClinicTimeZone + `'
-	  AND l.opened_at < ($3::date + 1)::timestamp AT TIME ZONE '` + pendaftaran.ClinicTimeZone + `'
-	  AND ` + loginlog.VisibleCond
-
-const searchCond = ` AND (u.email ILIKE $4 OR l.user_id::text ILIKE $4
-	OR l.menu ILIKE $4 OR l.sub_menu ILIKE $4 OR l.path ILIKE $4)`
-
 func (p *PostgresRepository) List(ctx context.Context, lp loginlog.ListParams) (Page, error) {
-	page := Page{Rows: []Row{}}
-	args := []any{lp.ViewerID, lp.From, lp.To}
-	if err := p.pool.QueryRow(ctx, `SELECT count(*)`+fromWhere, args...).Scan(&page.UnfilteredTotal); err != nil {
-		return page, err
-	}
-	page.Total = page.UnfilteredTotal
-	cond := fromWhere
-	if lp.Search != "" {
-		cond += searchCond
-		args = append(args, "%"+loginlog.EscapeLike(lp.Search)+"%")
-		if err := p.pool.QueryRow(ctx, `SELECT count(*)`+cond, args...).Scan(&page.Total); err != nil {
-			return page, err
-		}
-	}
-	col, ok := sortColumns[lp.Sort]
-	if !ok {
-		col = sortColumns["openedAt"]
-	}
-	dir := "ASC"
-	if lp.Desc {
-		dir = "DESC"
-	}
-	n := len(args)
-	rows, err := p.pool.Query(ctx, fmt.Sprintf(`SELECT l.id, l.user_id::text, COALESCE(u.email, ''), l.path, l.menu, l.sub_menu,
-			to_char(l.opened_at AT TIME ZONE '%s', 'YYYY-MM-DD HH24:MI:SS')
-		%s ORDER BY %s %s NULLS LAST, l.id DESC LIMIT $%d OFFSET $%d`, pendaftaran.ClinicTimeZone, cond, col, dir, n+1, n+2),
-		append(args, lp.Limit, lp.Offset)...)
-	if err != nil {
-		return page, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var x Row
-		if err := rows.Scan(&x.ID, &x.UserID, &x.Email, &x.Path, &x.Menu, &x.SubMenu, &x.OpenedAt); err != nil {
-			return page, err
-		}
-		page.Rows = append(page.Rows, x)
-	}
-	return page, rows.Err()
+	return loginlog.ListLog(ctx, p.pool, query, lp, func(row pgx.CollectableRow, x *Row) error {
+		return row.Scan(&x.ID, &x.UserID, &x.Email, &x.Path, &x.Menu, &x.SubMenu, &x.OpenedAt)
+	})
 }
